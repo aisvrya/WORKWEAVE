@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using WorkWeave.API.Domain.Constants;
 using WorkWeave.API.Domain.Entities;
 using WorkWeave.API.Domain.Enums;
+using WorkWeave.API.Workflows.Extensions;
 using WorkWeave.API.Workflows.Models;
 using WorkWeave.API.Workflows.Validation;
 
@@ -42,10 +43,7 @@ public class WorkflowEngineService(
                 "Active workflow definition not found.");
         }
 
-        var publishedVersion = definition.Versions
-            .Where(v => v.Status == WorkflowVersionStatus.Published)
-            .OrderByDescending(v => v.VersionNumber)
-            .FirstOrDefault();
+        var publishedVersion = definition.Versions.LatestPublished();
 
         if (publishedVersion is null)
         {
@@ -54,7 +52,9 @@ public class WorkflowEngineService(
                 $"Workflow '{definition.Code}' does not have a published version.");
         }
 
-        var startStep = publishedVersion.Steps.FirstOrDefault(s => s.StepType == WorkflowStepType.Start);
+        var startStep = publishedVersion.Steps
+            .OfStepType(WorkflowStepType.Start)
+            .FirstOrDefault();
         if (startStep is null)
         {
             return EngineServiceResult<WorkflowInstanceDetailDto>.Fail(
@@ -417,9 +417,9 @@ public class WorkflowEngineService(
             }
 
             var waitingStepExecution = instance.StepExecutions
-                .Where(se => se.WorkflowStepId == currentStep.Id && se.Status == StepExecutionStatus.WaitingForRevision)
-                .OrderByDescending(se => se.AttemptNumber)
-                .FirstOrDefault();
+                .ForStep(currentStep.Id)
+                .WithStatus(StepExecutionStatus.WaitingForRevision)
+                .LatestAttempt();
 
             if (waitingStepExecution is null)
             {

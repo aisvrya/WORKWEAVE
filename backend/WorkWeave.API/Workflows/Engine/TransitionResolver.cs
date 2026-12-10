@@ -1,5 +1,6 @@
 using WorkWeave.API.Domain.Entities;
 using WorkWeave.API.Domain.Enums;
+using WorkWeave.API.Workflows.Extensions;
 
 namespace WorkWeave.API.Workflows.Engine;
 
@@ -11,14 +12,11 @@ public class TransitionResolver(IConditionEvaluator conditionEvaluator) : ITrans
         string? contextDataJson = null)
     {
         var ordered = outgoingTransitions
-            .Where(t => t.TriggerType is TransitionTriggerType.Sequential or TransitionTriggerType.Conditional)
-            .OrderBy(t => t.IsDefault) // evaluate explicit rules before default fallbacks
-            .ThenBy(t => t.Priority)
-            .ThenBy(t => t.CreatedAtUtc)
-            .ThenBy(t => t.Id)
+            .ForAutomaticEvaluation()
+            .OrderedForEvaluation()
             .ToList();
 
-        foreach (var transition in ordered.Where(t => !t.IsDefault))
+        foreach (var transition in ordered.ExcludeDefault())
         {
             if (transition.TriggerType == TransitionTriggerType.Sequential)
             {
@@ -51,14 +49,11 @@ public class TransitionResolver(IConditionEvaluator conditionEvaluator) : ITrans
         string? contextDataJson = null)
     {
         var ordered = outgoingTransitions
-            .Where(t => t.TriggerType == triggerType)
-            .OrderBy(t => t.IsDefault)
-            .ThenBy(t => t.Priority)
-            .ThenBy(t => t.CreatedAtUtc)
-            .ThenBy(t => t.Id)
+            .ForTrigger(triggerType)
+            .OrderedForEvaluation()
             .ToList();
 
-        foreach (var transition in ordered.Where(t => !t.IsDefault))
+        foreach (var transition in ordered.ExcludeDefault())
         {
             if (string.IsNullOrWhiteSpace(transition.ConditionExpression)
                 || conditionEvaluator.Evaluate(transition.ConditionExpression, inputPayloadJson, contextDataJson))

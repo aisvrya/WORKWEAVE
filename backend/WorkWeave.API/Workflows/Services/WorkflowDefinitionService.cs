@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using WorkWeave.API.Data;
 using WorkWeave.API.Domain.Entities;
 using WorkWeave.API.Domain.Enums;
+using WorkWeave.API.Workflows.Extensions;
 using WorkWeave.API.Workflows.Models;
 using WorkWeave.API.Workflows.Validation;
 
@@ -89,8 +90,8 @@ public class WorkflowDefinitionService(
         }
 
         var visibleVersions = definition.Versions
-            .Where(v => includeAllVersions || v.Status == WorkflowVersionStatus.Published)
-            .OrderByDescending(v => v.VersionNumber)
+            .OnlyVisible(includeAllVersions)
+            .NewestFirst()
             .Select(MapVersionToDto)
             .ToList();
 
@@ -572,8 +573,7 @@ public class WorkflowDefinitionService(
     private static WorkflowVersionDetailDto MapVersionToDto(WorkflowVersion version)
     {
         var stepDtos = version.Steps
-            .OrderBy(s => s.SequenceOrder)
-            .ThenBy(s => s.StepKey)
+            .OrderedBySequence()
             .Select(s => new WorkflowStepDto(
                 s.Id,
                 s.StepKey,
@@ -593,8 +593,7 @@ public class WorkflowDefinitionService(
             .ToList();
 
         var transitionDtos = version.Transitions
-            .OrderBy(t => t.Priority)
-            .ThenBy(t => t.CreatedAtUtc)
+            .OrderedByPriority()
             .Select(t => new WorkflowTransitionDto(
                 t.Id,
                 t.FromStepId,
