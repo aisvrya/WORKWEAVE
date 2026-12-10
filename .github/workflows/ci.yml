@@ -1,0 +1,129 @@
+name: WORKWEAVE CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (.NET 10 Build, xUnit & Coverage)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: '**/*.csproj'
+
+      - name: Restore NuGet dependencies
+        run: dotnet restore WorkWeave.sln
+
+      - name: Build solution (Release)
+        run: dotnet build WorkWeave.sln --configuration Release --no-restore
+
+      - name: Run xUnit tests with Coverlet XPlat coverage
+        run: >
+          dotnet test WorkWeave.sln
+          --configuration Release
+          --no-build
+          --verbosity normal
+          --collect:"XPlat Code Coverage"
+          --results-directory ./TestResults
+
+      - name: Verify >= 60% backend line coverage
+        run: |
+          python3 - <<'PY'
+          import glob
+          import os
+          import sys
+          import xml.etree.ElementTree as ET
+
+          files = sorted(glob.glob("TestResults/**/coverage.cobertura.xml", recursive=True))
+          if not files:
+              print("ERROR: No coverage.cobertura.xml file found under TestResults/.", file=sys.stderr)
+              sys.exit(1)
+
+          threshold = 0.60
+          total_covered = 0
+          total_valid = 0
+
+          for path in files:
+              root = ET.parse(path).getroot()
+              line_rate = float(root.attrib["line-rate"])
+              branch_rate = float(root.attrib.get("branch-rate", "0"))
+              covered = int(root.attrib.get("lines-covered", "0"))
+              valid = int(root.attrib.get("lines-valid", "0"))
+              total_covered += covered
+              total_valid += valid
+              print(f"Coverage report: {path}")
+              print(f"  line-rate={line_rate:.4f} ({line_rate * 100:.2f}%), branch-rate={branch_rate:.4f} ({branch_rate * 100:.2f}%), lines={covered}/{valid}")
+
+          # Use root line-rate directly for single-report runs, or weighted ratio if multiple reports exist
+          overall_line_rate = float(ET.parse(files[0]).getroot().attrib["line-rate"]) if len(files) == 1 else (total_covered / total_valid if total_valid > 0 else 0.0)
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as sf:
+                  sf.write(f"### Backend Test Coverage\n- **Line coverage:** `{overall_line_rate * 100:.2f}%` (threshold: `>= {threshold * 100:.0f}%`)\n- **Covered lines:** `{total_covered} / {total_valid}`\n")
+
+          if overall_line_rate < threshold:
+              print(f"ERROR: Backend line coverage {overall_line_rate * 100:.2f}% is below required {threshold * 100:.0f}% threshold.", file=sys.stderr)
+              sys.exit(1)
+
+          print(f"PASS: Backend line coverage {overall_line_rate * 100:.2f}% meets >= {threshold * 100:.0f}% requirement.")
+          PY
+
+      - name: Upload Cobertura coverage artifact
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: backend-coverage-report
+          path: TestResults/**/coverage.cobertura.xml
+          retention-days: 14
+          if-no-files-found: error
+
+  frontend:
+    name: Frontend (Angular 22 TypeScript, Build & Vitest)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Ensure npm 11.19.1
+        run: npm install -g npm@11.19.1 && npm --version
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: TypeScript type check
+        run: npx tsc --noEmit -p tsconfig.app.json
+
+      - name: Production build
+        run: npm run build
+
+      - name: Run Vitest unit tests
+        run: npm test -- --watch=false
