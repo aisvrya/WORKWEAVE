@@ -1,0 +1,87 @@
+@model MvcWorkflowDiagnosticsViewModel
+
+<h1>@ViewData["Title"]</h1>
+<p>Total active published workflows in catalog: <strong>@(ViewData["TotalPublishedCount"] ?? 0)</strong></p>
+
+@if (TempData["StatusMessage"] is string statusMsg)
+{
+    <div class="alert-success" role="status">
+        <strong>Success:</strong> @statusMsg
+        @if (TempData["LastValidatedCode"] is string lastCode)
+        {
+            <span>(Filtered view: <code>@lastCode</code>)</span>
+        }
+    </div>
+}
+
+<section class="card">
+    <h2>Published Workflow Catalog (Partial View)</h2>
+    <form asp-controller="Diagnostics" asp-action="Index" method="get">
+        <div class="form-row">
+            @Html.Label("filter", "Filter by Code, Name, or Category")
+            <input type="text" id="filter" name="filter" value="@Model.Filter" placeholder="e.g. LEAVE" />
+        </div>
+        <button type="submit" class="btn">Apply Filter</button>
+        @if (!string.IsNullOrWhiteSpace(Model.Filter))
+        {
+            <a asp-controller="Diagnostics" asp-action="Index" class="btn btn-secondary">Clear</a>
+        }
+    </form>
+
+    <partial name="_WorkflowSummaryTable" model="Model.Workflows" />
+</section>
+
+<section class="card">
+    <h2>Blueprint Validation Check (Strongly Typed Form Binding)</h2>
+
+    @if (Model.ValidationErrors.Count > 0)
+    {
+        <div class="alert-danger" role="alert">
+            <strong>Graph Validation Errors:</strong>
+            <ul>
+                @foreach (var err in Model.ValidationErrors)
+                {
+                    <li>@err</li>
+                }
+            </ul>
+        </div>
+    }
+
+    <form asp-controller="Diagnostics" asp-action="ValidateBlueprint" asp-antiforgery="true" method="post">
+        <div asp-validation-summary="ModelOnly" class="alert-danger"></div>
+
+        <div class="form-row">
+            <label asp-for="BlueprintInput.WorkflowCode"></label>
+            <input asp-for="BlueprintInput.WorkflowCode" placeholder="e.g. LEAVE_BLUEPRINT" />
+            <span asp-validation-for="BlueprintInput.WorkflowCode"></span>
+        </div>
+
+        <div class="form-row">
+            <label asp-for="BlueprintInput.WorkflowName"></label>
+            <input asp-for="BlueprintInput.WorkflowName" placeholder="e.g. Leave Approval Blueprint" />
+            <span asp-validation-for="BlueprintInput.WorkflowName"></span>
+        </div>
+
+        <div class="form-row">
+            <label asp-for="BlueprintInput.DefaultSlaMinutes"></label>
+            <input asp-for="BlueprintInput.DefaultSlaMinutes" />
+            <span asp-validation-for="BlueprintInput.DefaultSlaMinutes"></span>
+        </div>
+
+        <div class="form-row">
+            <label>
+                <input asp-for="BlueprintInput.IncludeEmployeeRevision" />
+                @Html.DisplayNameFor(m => m.BlueprintInput.IncludeEmployeeRevision)
+            </label>
+        </div>
+
+        <div class="form-row">
+            <label>
+                <input asp-for="BlueprintInput.IncludeEndStep" />
+                @Html.DisplayNameFor(m => m.BlueprintInput.IncludeEndStep)
+            </label>
+        </div>
+
+        <button type="submit" class="btn">Validate Workflow Blueprint</button>
+    </form>
+</section>
