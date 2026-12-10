@@ -1,0 +1,30 @@
+@model IReadOnlyList<WorkflowDefinitionSummaryDto>
+
+@if (Model.Count == 0)
+{
+    <p>No published workflows match the current filter.</p>
+}
+else
+{
+    <table>
+        <thead>
+            <tr>
+                <th>@Html.DisplayName("Code")</th>
+                <th>@Html.DisplayName("Name")</th>
+                <th>@Html.DisplayName("Category")</th>
+                <th>@Html.DisplayName("Published Version")</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var wf in Model)
+            {
+                <tr>
+                    <td><code>@wf.Code</code></td>
+                    <td>@wf.Name</td>
+                    <td>@(wf.Category ?? "General")</td>
+                    <td>v@(wf.PublishedVersionNumber?.ToString() ?? "-")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
