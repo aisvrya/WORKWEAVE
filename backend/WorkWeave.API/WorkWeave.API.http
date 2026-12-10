@@ -1,0 +1,131 @@
+@WorkWeave.API_HostAddress = http://localhost:5124
+
+GET {{WorkWeave.API_HostAddress}}/health
+Accept: application/json
+
+###
+
+POST {{WorkWeave.API_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@workweave.local",
+  "password": "CHANGE_ME_Admin!Passw0rd"
+}
+
+###
+
+GET {{WorkWeave.API_HostAddress}}/api/auth/me
+Authorization: Bearer {{token}}
+
+###
+
+GET {{WorkWeave.API_HostAddress}}/api/auth/roles
+Authorization: Bearer {{token}}
+
+###
+
+GET {{WorkWeave.API_HostAddress}}/api/users
+Authorization: Bearer {{token}}
+
+###
+
+POST {{WorkWeave.API_HostAddress}}/api/users
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "email": "approver@workweave.local",
+  "fullName": "Finance Approver",
+  "password": "CHANGE_ME_User!Passw0rd",
+  "role": "Approver",
+  "department": "Finance"
+}
+
+###
+
+GET {{WorkWeave.API_HostAddress}}/api/workflows
+Authorization: Bearer {{token}}
+
+###
+
+POST {{WorkWeave.API_HostAddress}}/api/instances
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "workflowDefinitionId": "00000000-0000-0000-0000-000000000000",
+  "correlationKey": "REQ-1001",
+  "priority": "Normal",
+  "inputPayload": {
+    "amount": 2500,
+    "department": "Finance"
+  }
+}
+
+###
+
+GET {{WorkWeave.API_HostAddress}}/api/instances
+Authorization: Bearer {{token}}
+
+###
+
+GET {{WorkWeave.API_HostAddress}}/api/tasks
+Authorization: Bearer {{token}}
+
+###
+
+POST {{WorkWeave.API_HostAddress}}/api/tasks/00000000-0000-0000-0000-000000000000/claim
+Authorization: Bearer {{token}}
+
+###
+
+POST {{WorkWeave.API_HostAddress}}/api/tasks/00000000-0000-0000-0000-000000000000/approve
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "comment": "Approved after verification."
+}
+
+###
+
+POST {{WorkWeave.API_HostAddress}}/api/tasks/00000000-0000-0000-0000-000000000000/reject
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "comment": "Missing supporting documentation."
+}
+
+###
+
+GET {{WorkWeave.API_HostAddress}}/api/analytics/overview
+Authorization: Bearer {{token}}
+
+###
+
+GET {{WorkWeave.API_HostAddress}}/api/analytics/workflows/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{token}}
+
+###
+
+GET {{WorkWeave.API_HostAddress}}/api/analytics/workflows/00000000-0000-0000-0000-000000000000/bottlenecks
+Authorization: Bearer {{token}}
+
+###
+
+GET {{WorkWeave.API_HostAddress}}/api/analytics/workflows/00000000-0000-0000-0000-000000000000/process-graph
+Authorization: Bearer {{token}}
+
+###
+
+GET {{WorkWeave.API_HostAddress}}/api/analytics/workflows/00000000-0000-0000-0000-000000000000/rework
+Authorization: Bearer {{token}}
+
+###
+
+GET {{WorkWeave.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

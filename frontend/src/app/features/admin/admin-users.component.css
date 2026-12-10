@@ -1,0 +1,52 @@
+.success-gap {
+  margin-bottom: 16px;
+}
+
+.create-card {
+  margin-bottom: 18px;
+}
+
+.form-actions {
+  margin-top: 16px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.filters-bar {
+  flex-wrap: wrap;
+}
+
+.filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex: 1;
+}
+
+.search-input {
+  max-width: 300px;
+}
+
+.role-select {
+  max-width: 170px;
+}
+
+.count-label {
+  font-size: 12px;
+  color: var(--ww-text-500);
+  font-weight: 600;
+}
+
+.user-name {
+  font-weight: 600;
+  color: var(--ww-navy-900);
+}
+
+.user-email {
+  font-size: 12px;
+  color: var(--ww-text-500);
+}
+
+.align-right {
+  text-align: right;
+}

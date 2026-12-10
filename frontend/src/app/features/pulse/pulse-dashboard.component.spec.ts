@@ -1,0 +1,213 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { environment } from '../../../environments/environment';
+import { PulseDashboardComponent } from './pulse-dashboard.component';
+
+describe('PulseDashboardComponent', () => {
+  let httpMock: HttpTestingController;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [PulseDashboardComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()]
+    }).compileComponents();
+
+    httpMock = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+  });
+
+  it('loads overview and workflow deep-dive analytics and builds the Directly-Follows Graph layout', () => {
+    const fixture = TestBed.createComponent(PulseDashboardComponent);
+    fixture.detectChanges();
+
+    const wfReq = httpMock.expectOne(`${environment.apiBaseUrl}/api/workflows`);
+    wfReq.flush([
+      {
+        id: 'wf-1',
+        code: 'EXPENSE',
+        name: 'Expense Approval',
+        description: null,
+        category: 'Finance',
+        isActive: true,
+        createdByUserId: 'admin-1',
+        createdAtUtc: '2026-12-01T00:00:00Z',
+        updatedAtUtc: null,
+        latestVersionNumber: 1,
+        publishedVersionNumber: 1,
+        publishedVersionId: 'ver-1',
+        versionCount: 1
+      }
+    ]);
+
+    const overviewReq = httpMock.expectOne(`${environment.apiBaseUrl}/api/analytics/overview`);
+    overviewReq.flush({
+      accessibleWorkflowCount: 1,
+      summary: {
+        totalInstances: 10,
+        pendingCount: 1,
+        runningCount: 1,
+        waitingForApprovalCount: 2,
+        waitingForRevisionCount: 1,
+        completedCount: 4,
+        rejectedCount: 1,
+        failedCount: 0,
+        cancelledCount: 0,
+        averageCompletionTimeMs: 90000,
+        completionRatePercent: 40,
+        slaBreachCount: 2,
+        slaBreachedInstanceCount: 2,
+        slaBreachPercentage: 20,
+        reworkCount: 1
+      },
+      topBottlenecks: [],
+      workflowBreakdowns: [
+        {
+          workflowDefinitionId: 'wf-1',
+          workflowCode: 'EXPENSE',
+          workflowName: 'Expense Approval',
+          totalInstances: 10,
+          completedCount: 5,
+          completionRatePercent: 50,
+          slaBreachCount: 2,
+          reworkCount: 1
+        }
+      ]
+    });
+
+    const detailReq = httpMock.expectOne(`${environment.apiBaseUrl}/api/analytics/workflows/wf-1`);
+    detailReq.flush({
+      workflowDefinitionId: 'wf-1',
+      workflowCode: 'EXPENSE',
+      workflowName: 'Expense Approval',
+      summary: {
+        totalInstances: 10,
+        pendingCount: 1,
+        runningCount: 1,
+        waitingForApprovalCount: 2,
+        waitingForRevisionCount: 1,
+        completedCount: 4,
+        rejectedCount: 1,
+        failedCount: 0,
+        cancelledCount: 0,
+        averageCompletionTimeMs: 90000,
+        completionRatePercent: 40,
+        slaBreachCount: 2,
+        slaBreachedInstanceCount: 2,
+        slaBreachPercentage: 20,
+        reworkCount: 1
+      },
+      stepMetrics: [],
+      frequentPaths: [
+        {
+          path: 'start -> manager_approval -> end',
+          steps: ['start', 'manager_approval', 'end'],
+          frequency: 5,
+          percentage: 50
+        }
+      ]
+    });
+
+    const bottlenecksReq = httpMock.expectOne(
+      `${environment.apiBaseUrl}/api/analytics/workflows/wf-1/bottlenecks`
+    );
+    bottlenecksReq.flush({
+      workflowDefinitionId: 'wf-1',
+      workflowCode: 'EXPENSE',
+      workflowName: 'Expense Approval',
+      bottlenecks: [
+        {
+          rank: 1,
+          workflowDefinitionId: 'wf-1',
+          workflowCode: 'EXPENSE',
+          stepKey: 'manager_approval',
+          stepName: 'Manager Approval',
+          stepType: 'HumanApproval',
+          executionCount: 8,
+          completedCount: 6,
+          averageDurationMs: 65000,
+          minDurationMs: 12000,
+          maxDurationMs: 180000,
+          slaBreachCount: 2,
+          reworkCount: 1
+        }
+      ]
+    });
+
+    const graphReq = httpMock.expectOne(
+      `${environment.apiBaseUrl}/api/analytics/workflows/wf-1/process-graph`
+    );
+    graphReq.flush({
+      workflowDefinitionId: 'wf-1',
+      workflowCode: 'EXPENSE',
+      workflowName: 'Expense Approval',
+      totalInstancesAnalyzed: 10,
+      nodes: [
+        {
+          stepKey: 'start',
+          stepName: 'Start',
+          stepType: 'Start',
+          executionCount: 10,
+          averageDurationMs: 20,
+          slaBreachCount: 0,
+          reworkCount: 0
+        },
+        {
+          stepKey: 'manager_approval',
+          stepName: 'Manager Approval',
+          stepType: 'HumanApproval',
+          executionCount: 10,
+          averageDurationMs: 65000,
+          slaBreachCount: 2,
+          reworkCount: 1
+        }
+      ],
+      edges: [
+        {
+          sourceStepKey: 'start',
+          targetStepKey: 'manager_approval',
+          frequency: 10,
+          percentageOfTransitions: 100,
+          averageSourceDurationMs: 20
+        }
+      ]
+    });
+
+    const reworkReq = httpMock.expectOne(
+      `${environment.apiBaseUrl}/api/analytics/workflows/wf-1/rework`
+    );
+    reworkReq.flush({
+      workflowDefinitionId: 'wf-1',
+      workflowCode: 'EXPENSE',
+      workflowName: 'Expense Approval',
+      totalInstances: 10,
+      instancesWithReworkCount: 1,
+      reworkRatePercent: 10,
+      totalReworkExecutions: 1,
+      steps: [
+        {
+          stepKey: 'manager_approval',
+          stepName: 'Manager Approval',
+          totalExecutions: 10,
+          reworkCount: 1,
+          maxAttemptNumber: 2,
+          reworkRatePercent: 10
+        }
+      ]
+    });
+
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+
+    expect(component.activeSummary()?.totalInstances).toBe(10);
+    expect(component.activeSummary()?.waitingForRevisionCount).toBe(1);
+    expect(component.bottleneckRankings().length).toBe(1);
+    expect(component.graphLayout()?.nodes.length).toBe(2);
+    expect(component.graphLayout()?.edges.length).toBe(1);
+    expect(fixture.nativeElement.textContent).toContain('1 awaiting revision');
+    expect(fixture.nativeElement.textContent).toContain('Waiting Revision');
+  });
+});

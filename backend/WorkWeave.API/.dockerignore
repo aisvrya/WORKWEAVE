@@ -1,0 +1,16 @@
+bin/
+obj/
+.vs/
+.vscode/
+.idea/
+.git/
+TestResults/
+*.user
+*.suo
+*.coverage
+*.coveragexml
+.env
+.env.*
+.DS_Store
+appsettings.*.local.json
+appsettings.Local.json

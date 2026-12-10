@@ -1,0 +1,156 @@
+<div class="ww-page-header">
+  <div>
+    <h1 class="ww-page-title">Admin Overview</h1>
+    <p class="ww-page-subtitle">
+      Governance summary across WORKWEAVE users, NEXFLOW workflows, and live execution metrics.
+    </p>
+  </div>
+  <div class="header-actions">
+    <a routerLink="/admin/users" class="ww-btn ww-btn-secondary">Manage Users</a>
+    <a routerLink="/admin/workflows/new" class="ww-btn ww-btn-primary">+ New Workflow</a>
+  </div>
+</div>
+
+<app-error-banner
+  [message]="errorMessage()"
+  [showRetry]="true"
+  (retry)="loadOverview()"
+  (dismiss)="errorMessage.set(null)"
+/>
+
+<section class="ww-kpi-grid">
+  <app-stat-card
+    label="Workflow Definitions"
+    [value]="workflows().length"
+    [hint]="publishedWorkflowCount() + ' published · ' + draftOnlyWorkflowCount() + ' draft-only'"
+    tone="navy"
+    [loading]="loading()"
+  />
+  <app-stat-card
+    label="Active Users"
+    [value]="activeUsersCount()"
+    [hint]="users().length + ' total accounts'"
+    tone="blue"
+    [loading]="loading()"
+  />
+  <app-stat-card
+    label="Workflow Instances"
+    [value]="overview()?.summary?.totalInstances ?? 0"
+    [hint]="(overview()?.summary?.waitingForApprovalCount ?? 0) + ' awaiting approval'"
+    tone="success"
+    [loading]="loading()"
+  />
+  <app-stat-card
+    label="Completion Rate"
+    [value]="(overview()?.summary?.completionRatePercent ?? 0) + '%'"
+    [hint]="(overview()?.summary?.slaBreachCount ?? 0) + ' SLA breaches · ' + (overview()?.summary?.reworkCount ?? 0) + ' rework'"
+    tone="warn"
+    [loading]="loading()"
+  />
+</section>
+
+<div class="overview-grid">
+  <section class="ww-card">
+    <div class="ww-card-header">
+      <div>
+        <h2 class="ww-card-title">Configured Workflows</h2>
+        <p class="ww-card-subtitle">Published and draft workflow definitions</p>
+      </div>
+      <a routerLink="/admin/workflows" class="ww-btn ww-btn-secondary ww-btn-sm">View all</a>
+    </div>
+
+    @if (loading()) {
+      <app-loading-state message="Loading workflows..." />
+    } @else if (recentWorkflows().length === 0) {
+      <app-empty-state
+        title="No workflows configured yet"
+        message="Create your first configurable NEXFLOW workflow definition to begin automating approvals."
+        actionLabel="Create Workflow"
+        (action)="loadOverview()"
+      />
+    } @else {
+      <div class="ww-table-wrap">
+        <table class="ww-table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Workflow</th>
+              <th>Published</th>
+              <th>Latest</th>
+              <th>Updated</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (wf of recentWorkflows(); track wf.id) {
+              <tr>
+                <td class="ww-mono">{{ wf.code }}</td>
+                <td>
+                  <div class="wf-name">{{ wf.name }}</div>
+                  <div class="wf-cat">{{ wf.category || 'Uncategorized' }}</div>
+                </td>
+                <td>
+                  @if (wf.publishedVersionNumber !== null) {
+                    <app-status-badge [label]="'Published v' + wf.publishedVersionNumber" tone="success" />
+                  } @else {
+                    <app-status-badge label="Draft Only" tone="warn" />
+                  }
+                </td>
+                <td>v{{ wf.latestVersionNumber ?? 0 }}</td>
+                <td>{{ (wf.updatedAtUtc || wf.createdAtUtc) | date: 'mediumDate' }}</td>
+                <td class="align-right">
+                  <a [routerLink]="['/admin/workflows', wf.id]" class="ww-btn ww-btn-secondary ww-btn-sm">
+                    Configure
+                  </a>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+
+  <section class="ww-card">
+    <div class="ww-card-header">
+      <div>
+        <h2 class="ww-card-title">Execution Snapshot</h2>
+        <p class="ww-card-subtitle">Live status breakdown across instances</p>
+      </div>
+    </div>
+    <div class="ww-card-body">
+      @if (loading()) {
+        <app-loading-state message="Loading execution stats..." />
+      } @else if (overview(); as data) {
+        <div class="snapshot-list">
+          <div class="snapshot-row">
+            <span>Completed</span>
+            <strong>{{ data.summary.completedCount }}</strong>
+          </div>
+          <div class="snapshot-row">
+            <span>Waiting for Approval</span>
+            <strong>{{ data.summary.waitingForApprovalCount }}</strong>
+          </div>
+          <div class="snapshot-row">
+            <span>Running / Pending</span>
+            <strong>{{ data.summary.runningCount + data.summary.pendingCount }}</strong>
+          </div>
+          <div class="snapshot-row">
+            <span>Rejected</span>
+            <strong>{{ data.summary.rejectedCount }}</strong>
+          </div>
+          <div class="snapshot-row">
+            <span>Failed</span>
+            <strong>{{ data.summary.failedCount }}</strong>
+          </div>
+          <div class="snapshot-row">
+            <span>SLA Breach Rate</span>
+            <strong>{{ data.summary.slaBreachPercentage }}%</strong>
+          </div>
+        </div>
+      } @else {
+        <p class="muted-note">Execution analytics will populate once workflow instances are run.</p>
+      }
+    </div>
+  </section>
+</div>

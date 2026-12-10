@@ -1,0 +1,456 @@
+<div class="ww-page-header">
+  <div>
+    <h1 class="ww-page-title">Employee Request Workspace</h1>
+    <p class="ww-page-subtitle">
+      Submit requests against published NEXFLOW workflows and track execution progress.
+    </p>
+  </div>
+  <button type="button" class="ww-btn ww-btn-secondary" (click)="loadData()">Refresh</button>
+</div>
+
+<app-error-banner
+  [message]="errorMessage()"
+  [details]="errorDetails()"
+  [showRetry]="true"
+  (retry)="loadData()"
+  (dismiss)="errorMessage.set(null)"
+/>
+
+@if (successMessage()) {
+  <div class="ww-notice ww-notice-success msg-gap">{{ successMessage() }}</div>
+}
+
+<section class="ww-kpi-grid">
+  <app-stat-card label="Available Workflows" [value]="availableWorkflows().length" tone="navy" [loading]="loading()" />
+  <app-stat-card label="Active Requests" [value]="activeCount()" tone="blue" [loading]="loading()" />
+  <app-stat-card label="Completed" [value]="completedCount()" tone="success" [loading]="loading()" />
+  <app-stat-card label="Rejected" [value]="rejectedCount()" tone="danger" [loading]="loading()" />
+</section>
+
+<div class="employee-grid">
+  <section class="ww-card">
+    <div class="ww-card-header">
+      <div>
+        <h2 class="ww-card-title">Submit Workflow Request</h2>
+        <p class="ww-card-subtitle">Dynamic input fields adapt to the selected workflow rules.</p>
+      </div>
+    </div>
+
+    <div class="ww-card-body">
+      @if (loading()) {
+        <app-loading-state message="Loading available workflows..." />
+      } @else if (availableWorkflows().length === 0) {
+        <app-empty-state
+          title="No published workflows available"
+          message="An administrator must publish at least one workflow version before requests can be submitted."
+        />
+      } @else {
+        <form [formGroup]="submitForm" (ngSubmit)="submitRequest()" novalidate>
+          <div class="ww-form-grid">
+            <div class="ww-field">
+              <label class="ww-label" for="wfSelect">Workflow</label>
+              <select
+                id="wfSelect"
+                class="ww-select"
+                formControlName="workflowDefinitionId"
+                (change)="selectWorkflowForSubmission($any($event.target).value)"
+              >
+                @for (wf of availableWorkflows(); track wf.id) {
+                  <option [value]="wf.id">{{ wf.name }} ({{ wf.code }} · v{{ wf.publishedVersionNumber }})</option>
+                }
+              </select>
+            </div>
+
+            <div class="ww-field">
+              <label class="ww-label" for="corrKey">Reference / Correlation ID</label>
+              <input id="corrKey" class="ww-input ww-mono" formControlName="correlationKey" placeholder="REQ-2026-001" />
+            </div>
+
+            <div class="ww-field">
+              <label class="ww-label" for="priority">Priority</label>
+              <select id="priority" class="ww-select" formControlName="priority">
+                @for (p of priorities; track p) {
+                  <option [value]="p">{{ p }}</option>
+                }
+              </select>
+            </div>
+          </div>
+
+          <div class="dynamic-head">
+            <div>
+              <h3>Request Input Fields</h3>
+              <p>Values are evaluated by conditional transitions and visible to approvers.</p>
+            </div>
+            <button type="button" class="ww-btn ww-btn-secondary ww-btn-sm" (click)="addDynamicField()">
+              + Add Field
+            </button>
+          </div>
+
+          @if (loadingSelectedWorkflow()) {
+            <app-loading-state message="Loading workflow input schema..." />
+          } @else {
+            <div formArrayName="fields" class="dynamic-list">
+              @for (fieldGroup of dynamicFields.controls; track $index) {
+                <div [formGroupName]="$index" class="dynamic-item">
+                  @if (fieldGroup.controls['label'].value) {
+                    <div class="dynamic-schema-meta">
+                      <span class="ww-label">
+                        {{ fieldGroup.controls['label'].value }}
+                        @if (fieldGroup.controls['required'].value) {
+                          <span class="req-mark">*</span>
+                        }
+                      </span>
+                      @if (fieldGroup.controls['description'].value) {
+                        <span class="schema-hint">{{ fieldGroup.controls['description'].value }}</span>
+                      }
+                    </div>
+                  }
+                  <div class="dynamic-row">
+                    <input class="ww-input ww-mono" formControlName="key" placeholder="Field key (e.g. amount)" />
+                    <select class="ww-select" formControlName="type">
+                      <option value="string">Text</option>
+                      <option value="number">Number</option>
+                      <option value="boolean">Boolean</option>
+                      <option value="date">Date</option>
+                      <option value="select">Select</option>
+                    </select>
+                    @if (fieldGroup.controls['type'].value === 'boolean') {
+                      <select class="ww-select" formControlName="value">
+                        <option value="false">false</option>
+                        <option value="true">true</option>
+                      </select>
+                    } @else if (fieldGroup.controls['type'].value === 'select' && fieldGroup.controls['options'].value.length > 0) {
+                      <select class="ww-select" formControlName="value">
+                        <option value="">Select...</option>
+                        @for (opt of fieldGroup.controls['options'].value; track opt) {
+                          <option [value]="opt">{{ opt }}</option>
+                        }
+                      </select>
+                    } @else {
+                      <input
+                        class="ww-input"
+                        [type]="fieldGroup.controls['type'].value === 'number' ? 'number' : fieldGroup.controls['type'].value === 'date' ? 'date' : 'text'"
+                        formControlName="value"
+                        placeholder="Value"
+                      />
+                    }
+                    <button
+                      type="button"
+                      class="ww-btn ww-btn-danger-outline ww-btn-sm"
+                      (click)="removeDynamicField($index)"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                  @if (fieldGroup.controls['value'].touched && fieldGroup.controls['value'].invalid) {
+                    <div class="ww-field-error">
+                      @if (fieldGroup.controls['value'].errors?.['required']) {
+                        {{ fieldGroup.controls['label'].value || fieldGroup.controls['key'].value }} is required.
+                      } @else if (fieldGroup.controls['value'].errors?.['min']) {
+                        Value must be at least {{ fieldGroup.controls['value'].errors?.['min'].min }}.
+                      } @else if (fieldGroup.controls['value'].errors?.['max']) {
+                        Value must not exceed {{ fieldGroup.controls['value'].errors?.['max'].max }}.
+                      } @else if (fieldGroup.controls['value'].errors?.['minlength']) {
+                        Minimum length is {{ fieldGroup.controls['value'].errors?.['minlength'].requiredLength }} characters.
+                      } @else if (fieldGroup.controls['value'].errors?.['maxlength']) {
+                        Maximum length is {{ fieldGroup.controls['value'].errors?.['maxlength'].requiredLength }} characters.
+                      } @else if (fieldGroup.controls['value'].errors?.['pattern']) {
+                        Value does not match the required format.
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
+
+          <div class="submit-footer">
+            <button type="submit" class="ww-btn ww-btn-primary" [disabled]="submitting()">
+              {{ submitting() ? 'Submitting Request...' : 'Submit Workflow Request' }}
+            </button>
+          </div>
+        </form>
+      }
+    </div>
+  </section>
+
+  <section class="ww-card">
+    <div class="ww-card-header">
+      <div>
+        <h2 class="ww-card-title">Published Catalog ({{ availableWorkflows().length }})</h2>
+        <p class="ww-card-subtitle">Click a workflow to configure a submission</p>
+      </div>
+    </div>
+    <div class="ww-card-body catalog-list">
+      @for (wf of availableWorkflows(); track wf.id) {
+        <button
+          type="button"
+          class="catalog-item"
+          [class.selected]="submitForm.controls.workflowDefinitionId.value === wf.id"
+          (click)="selectWorkflowForSubmission(wf.id)"
+        >
+          <div class="catalog-top">
+            <strong>{{ wf.name }}</strong>
+            <app-status-badge [label]="'v' + wf.publishedVersionNumber" tone="success" />
+          </div>
+          <div class="catalog-meta ww-mono">{{ wf.code }} · {{ wf.category || 'General' }}</div>
+          @if (wf.description) {
+            <div class="catalog-desc">{{ wf.description }}</div>
+          }
+        </button>
+      }
+    </div>
+  </section>
+</div>
+
+<section class="ww-card requests-card">
+  <div class="ww-card-header filters-bar">
+    <div>
+      <h2 class="ww-card-title">My Requests</h2>
+      <p class="ww-card-subtitle">Real-time execution status, current step, and audit history</p>
+    </div>
+    <div class="filter-group">
+      <input
+        type="search"
+        class="ww-input search-input"
+        placeholder="Search workflow, ref, or step..."
+        [value]="searchTerm()"
+        (input)="searchTerm.set($any($event.target).value)"
+      />
+      <select
+        class="ww-select status-select"
+        [value]="statusFilter()"
+        (change)="statusFilter.set($any($event.target).value)"
+      >
+        <option value="All">All Statuses</option>
+        @for (s of statuses; track s) {
+          <option [value]="s">{{ s }}</option>
+        }
+      </select>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <app-loading-state message="Loading your workflow requests..." />
+  } @else if (filteredRequests().length === 0) {
+    <app-empty-state
+      title="No workflow requests found"
+      message="Submit a request above to launch your first workflow execution."
+    />
+  } @else {
+    <div class="ww-table-wrap">
+      <table class="ww-table">
+        <thead>
+          <tr>
+            <th>Workflow</th>
+            <th>Reference</th>
+            <th>Status</th>
+            <th>Current Step</th>
+            <th>Priority</th>
+            <th>Started</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (req of filteredRequests(); track req.id) {
+            <tr>
+              <td>
+                <div class="wf-name">{{ req.workflowName }}</div>
+                <div class="ww-mono sub-meta">{{ req.workflowCode }} · v{{ req.versionNumber }}</div>
+              </td>
+              <td class="ww-mono">{{ req.correlationKey || '—' }}</td>
+              <td><app-status-badge [label]="req.status" /></td>
+              <td>{{ req.currentStepName || req.currentStepKey || '—' }}</td>
+              <td><app-status-badge [label]="req.priority" /></td>
+              <td>{{ (req.startedAtUtc || req.createdAtUtc) | date: 'short' }}</td>
+              <td class="align-right">
+                <div class="row-actions">
+                  @if (canRevise(req)) {
+                    <button
+                      type="button"
+                      class="ww-btn ww-btn-primary ww-btn-sm"
+                      (click)="openRevision(req.id)"
+                    >
+                      Revise Request
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    class="ww-btn ww-btn-secondary ww-btn-sm"
+                    (click)="inspectRequest(req.id)"
+                  >
+                    View History
+                  </button>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
+
+@if (loadingRevision() || activeRevisionContext() || revisionError()) {
+  <section class="ww-card revision-card">
+    <div class="ww-card-header">
+      <div>
+        <h2 class="ww-card-title">
+          @if (activeRevisionContext(); as ctx) {
+            Revise &amp; Resubmit · {{ ctx.workflowName }}
+          } @else {
+            Revise Request
+          }
+        </h2>
+        <p class="ww-card-subtitle">
+          @if (activeRevisionContext(); as ctx) {
+            {{ ctx.workflowCode }} · v{{ ctx.versionNumber }} · {{ ctx.currentStepName || ctx.currentStepKey || 'EmployeeRevision' }}
+          } @else {
+            Update your previously submitted inputs and resubmit the existing request
+          }
+        </p>
+      </div>
+      <button type="button" class="ww-btn ww-btn-secondary ww-btn-sm" (click)="closeRevision()">
+        Close
+      </button>
+    </div>
+
+    <div class="ww-card-body">
+      @if (revisionError()) {
+        <app-error-banner [message]="revisionError()!" [details]="revisionErrorDetails()" />
+      }
+
+      @if (loadingRevision()) {
+        <app-loading-state message="Loading revision form..." />
+      } @else if (activeRevisionContext(); as ctx) {
+        @if (ctx.revisionNotes) {
+          <div class="revision-notes-box">
+            <strong>Approver Revision Feedback:</strong>
+            <span>{{ ctx.revisionNotes }}</span>
+          </div>
+        }
+
+        <form [formGroup]="revisionForm" (ngSubmit)="submitRevision()" class="ww-form">
+          <div class="dynamic-head">
+            <div>
+              <h3>Revised Input Data</h3>
+              <p>Update values below before resubmitting to approval</p>
+            </div>
+            @if (ctx.formFields.length === 0) {
+              <button type="button" class="ww-btn ww-btn-secondary ww-btn-sm" (click)="addRevisionField()">
+                + Add Field
+              </button>
+            }
+          </div>
+
+          <div formArrayName="fields" class="dynamic-list">
+            @for (fieldGroup of revisionFields.controls; track $index) {
+              <div [formGroupName]="$index" class="dynamic-item">
+                @if (fieldGroup.controls['label'].value || fieldGroup.controls['description'].value) {
+                  <div class="dynamic-schema-meta">
+                    <span class="ww-label">
+                      {{ fieldGroup.controls['label'].value || fieldGroup.controls['key'].value }}
+                      @if (fieldGroup.controls['required'].value) {
+                        <span class="req-mark">*</span>
+                      }
+                    </span>
+                    @if (fieldGroup.controls['description'].value) {
+                      <span class="schema-hint">{{ fieldGroup.controls['description'].value }}</span>
+                    }
+                  </div>
+                }
+                <div class="dynamic-row">
+                  <input
+                    type="text"
+                    class="ww-input ww-mono"
+                    formControlName="key"
+                    placeholder="Field key"
+                    [readonly]="ctx.formFields.length > 0"
+                  />
+                  <span class="ww-mono type-pill">{{ fieldGroup.controls['type'].value }}</span>
+                  @if (fieldGroup.controls['type'].value === 'boolean') {
+                    <select class="ww-select" formControlName="value">
+                      <option value="true">true</option>
+                      <option value="false">false</option>
+                    </select>
+                  } @else if (fieldGroup.controls['type'].value === 'select' && fieldGroup.controls['options'].value.length > 0) {
+                    <select class="ww-select" formControlName="value">
+                      @for (opt of fieldGroup.controls['options'].value; track opt) {
+                        <option [value]="opt">{{ opt }}</option>
+                      }
+                    </select>
+                  } @else if (fieldGroup.controls['type'].value === 'date') {
+                    <input type="date" class="ww-input" formControlName="value" />
+                  } @else {
+                    <input
+                      [type]="fieldGroup.controls['type'].value === 'number' ? 'number' : 'text'"
+                      class="ww-input"
+                      formControlName="value"
+                      placeholder="Value"
+                    />
+                  }
+                  @if (ctx.formFields.length === 0) {
+                    <button
+                      type="button"
+                      class="ww-btn ww-btn-danger-outline ww-btn-sm"
+                      (click)="removeRevisionField($index)"
+                    >
+                      Remove
+                    </button>
+                  } @else {
+                    <span></span>
+                  }
+                </div>
+                @if (fieldGroup.controls['value'].touched && fieldGroup.controls['value'].invalid) {
+                  <div class="ww-field-error">
+                    @if (fieldGroup.controls['value'].errors?.['required']) {
+                      {{ fieldGroup.controls['label'].value || fieldGroup.controls['key'].value }} is required.
+                    } @else if (fieldGroup.controls['value'].errors?.['min']) {
+                      Value must be at least {{ fieldGroup.controls['value'].errors?.['min'].min }}.
+                    } @else if (fieldGroup.controls['value'].errors?.['max']) {
+                      Value must not exceed {{ fieldGroup.controls['value'].errors?.['max'].max }}.
+                    } @else if (fieldGroup.controls['value'].errors?.['minlength']) {
+                      Minimum length is {{ fieldGroup.controls['value'].errors?.['minlength'].requiredLength }} characters.
+                    } @else if (fieldGroup.controls['value'].errors?.['maxlength']) {
+                      Maximum length is {{ fieldGroup.controls['value'].errors?.['maxlength'].requiredLength }} characters.
+                    } @else if (fieldGroup.controls['value'].errors?.['pattern']) {
+                      Value does not match the required format.
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+
+          <label class="ww-label">
+            Revision Summary Comment (optional)
+            <textarea
+              class="ww-input"
+              rows="2"
+              formControlName="revisionComment"
+              placeholder="Explain what was updated for the approver..."
+            ></textarea>
+          </label>
+
+          <div class="submit-footer">
+            <button type="button" class="ww-btn ww-btn-secondary" (click)="closeRevision()">
+              Cancel
+            </button>
+            <button type="submit" class="ww-btn ww-btn-primary" [disabled]="submittingRevision()">
+              {{ submittingRevision() ? 'Resubmitting Request...' : 'Resubmit Request' }}
+            </button>
+          </div>
+        </form>
+      }
+    </div>
+  </section>
+}
+
+@if (selectedInstanceDetail() || loadingDetail() || detailError()) {
+  <app-instance-detail-panel
+    [instance]="selectedInstanceDetail()"
+    [loading]="loadingDetail()"
+    [errorMessage]="detailError()"
+    (close)="closeDetail()"
+  />
+}

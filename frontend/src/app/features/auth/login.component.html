@@ -1,0 +1,80 @@
+<div class="login-page">
+  <div class="login-panel">
+    <div class="brand-hero">
+      <div class="hero-mark">W</div>
+      <div class="hero-kicker">WORKWEAVE ENTERPRISE</div>
+      <h1>Configurable Workflow Automation &amp; Process Intelligence</h1>
+      <p>
+        Orchestrate multi-step approvals, monitor SLA compliance in real time, and analyze bottlenecks
+        with PULSE process intelligence.
+      </p>
+      <div class="feature-pills">
+        <span>NEXFLOW Engine</span>
+        <span>Role-Based Governance</span>
+        <span>PULSE Analytics</span>
+      </div>
+    </div>
+
+    <div class="login-card">
+      <div class="card-head">
+        <h2>Sign in to WORKWEAVE</h2>
+        <p>Enter your corporate credentials to access your role workspace.</p>
+      </div>
+
+      <app-error-banner
+        [message]="errorMessage()"
+        [details]="errorDetails()"
+        (dismiss)="errorMessage.set(null)"
+      />
+
+      <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <div class="ww-field">
+          <label class="ww-label" for="email">Work Email</label>
+          <input
+            id="email"
+            type="email"
+            class="ww-input"
+            formControlName="email"
+            placeholder="name@company.com"
+            autocomplete="email"
+          />
+          @if (form.controls.email.touched && form.controls.email.invalid) {
+            <span class="ww-field-error">Please enter a valid work email address.</span>
+          }
+        </div>
+
+        <div class="ww-field password-field">
+          <label class="ww-label" for="password">Password</label>
+          <div class="password-wrap">
+            <input
+              id="password"
+              [type]="showPassword() ? 'text' : 'password'"
+              class="ww-input"
+              formControlName="password"
+              placeholder="Enter your password"
+              autocomplete="current-password"
+            />
+            <button
+              type="button"
+              class="toggle-pw"
+              (click)="togglePasswordVisibility()"
+            >
+              {{ showPassword() ? 'Hide' : 'Show' }}
+            </button>
+          </div>
+          @if (form.controls.password.touched && form.controls.password.invalid) {
+            <span class="ww-field-error">Password is required.</span>
+          }
+        </div>
+
+        <button
+          type="submit"
+          class="ww-btn ww-btn-primary submit-btn"
+          [disabled]="loading()"
+        >
+          {{ loading() ? 'Signing in...' : 'Sign In' }}
+        </button>
+      </form>
+    </div>
+  </div>
+</div>

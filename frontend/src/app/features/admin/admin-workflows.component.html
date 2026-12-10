@@ -1,0 +1,100 @@
+<div class="ww-page-header">
+  <div>
+    <h1 class="ww-page-title">Workflow Configurations</h1>
+    <p class="ww-page-subtitle">
+      Manage NEXFLOW definitions, draft versions, approval steps, and conditional routing.
+    </p>
+  </div>
+  <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+    <a routerLink="/admin/workflows/ai" class="ww-btn ww-btn-secondary">✦ WEAVE AI Generator</a>
+    <a routerLink="/admin/workflows/new" class="ww-btn ww-btn-primary">+ New Workflow</a>
+  </div>
+</div>
+
+<app-error-banner
+  [message]="errorMessage()"
+  [showRetry]="true"
+  (retry)="loadWorkflows()"
+  (dismiss)="errorMessage.set(null)"
+/>
+
+<section class="ww-card">
+  <div class="ww-card-header filters-bar">
+    <div class="filter-group">
+      <input
+        type="search"
+        class="ww-input search-input"
+        placeholder="Filter by code, name, or category..."
+        [value]="searchTerm()"
+        (input)="searchTerm.set($any($event.target).value)"
+      />
+      <select
+        class="ww-select status-select"
+        [value]="statusFilter()"
+        (change)="statusFilter.set($any($event.target).value)"
+      >
+        <option value="All">All Statuses</option>
+        <option value="Published">Has Published Version</option>
+        <option value="DraftOnly">Draft Only</option>
+      </select>
+    </div>
+    <span class="count-label">{{ filteredWorkflows().length }} workflow(s)</span>
+  </div>
+
+  @if (loading()) {
+    <app-loading-state message="Loading workflows..." />
+  } @else if (filteredWorkflows().length === 0) {
+    <app-empty-state
+      title="No workflows found"
+      message="Create a workflow definition with steps and transitions to get started."
+      actionLabel="Create Workflow"
+      (action)="goToNewWorkflow()"
+    />
+  } @else {
+    <div class="ww-table-wrap">
+      <table class="ww-table">
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Workflow</th>
+            <th>Category</th>
+            <th>Published Status</th>
+            <th>Versions</th>
+            <th>Updated</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (wf of filteredWorkflows(); track wf.id) {
+            <tr>
+              <td class="ww-mono">{{ wf.code }}</td>
+              <td>
+                <div class="wf-title">{{ wf.name }}</div>
+                @if (wf.description) {
+                  <div class="wf-desc">{{ wf.description }}</div>
+                }
+              </td>
+              <td>{{ wf.category || '—' }}</td>
+              <td>
+                @if (wf.publishedVersionNumber !== null) {
+                  <app-status-badge [label]="'Published v' + wf.publishedVersionNumber" tone="success" />
+                } @else {
+                  <app-status-badge label="Draft Only" tone="warn" />
+                }
+              </td>
+              <td>
+                <span class="ver-meta">{{ wf.versionCount }} total · latest v{{ wf.latestVersionNumber ?? 0 }}</span>
+              </td>
+              <td>{{ (wf.updatedAtUtc || wf.createdAtUtc) | date: 'medium' }}</td>
+              <td class="align-right">
+                <a [routerLink]="['/admin/workflows', wf.id]" class="ww-btn ww-btn-secondary ww-btn-sm">
+                  Open Builder
+                </a>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

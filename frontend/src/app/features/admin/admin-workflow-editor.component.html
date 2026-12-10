@@ -1,0 +1,289 @@
+<div class="ww-page-header">
+  <div>
+    <div class="breadcrumb">
+      <a routerLink="/admin/workflows">← Workflows</a>
+    </div>
+    <h1 class="ww-page-title">
+      {{ isCreateMode() ? 'Create Workflow Definition' : (workflow()?.name || 'Workflow Builder') }}
+    </h1>
+    <p class="ww-page-subtitle">
+      Configure steps, approval roles, transitions, and manage draft vs. published versions.
+    </p>
+  </div>
+
+  @if (!loading() && !isCreateMode()) {
+    <div class="header-actions">
+      <button
+        type="button"
+        class="ww-btn ww-btn-secondary"
+        [disabled]="saving() || publishing()"
+        (click)="createNewDraftVersion()"
+      >
+        + Create New Draft Version
+      </button>
+
+      @if (isVersionEditable()) {
+        <button
+          type="button"
+          class="ww-btn ww-btn-navy"
+          [disabled]="saving() || publishing()"
+          (click)="saveOrCreate()"
+        >
+          {{ saving() ? 'Saving...' : 'Save Draft' }}
+        </button>
+        <button
+          type="button"
+          class="ww-btn ww-btn-primary"
+          [disabled]="saving() || publishing()"
+          (click)="publishSelectedDraft()"
+        >
+          {{ publishing() ? 'Publishing...' : 'Publish Version' }}
+        </button>
+      }
+    </div>
+  }
+</div>
+
+<app-error-banner
+  [message]="errorMessage()"
+  [details]="errorDetails()"
+  (dismiss)="errorMessage.set(null)"
+/>
+
+@if (successMessage()) {
+  <div class="ww-notice ww-notice-success msg-gap">{{ successMessage() }}</div>
+}
+
+@if (loading()) {
+  <div class="ww-card">
+    <app-loading-state message="Loading workflow configuration..." />
+  </div>
+} @else {
+  @if (!isCreateMode() && workflow(); as wf) {
+    <section class="ww-card section-gap">
+      <div class="ww-card-header">
+        <div>
+          <h2 class="ww-card-title">Versions</h2>
+          <p class="ww-card-subtitle">Only Draft versions can be edited; Published versions are immutable.</p>
+        </div>
+      </div>
+      <div class="ww-card-body version-strip">
+        @for (ver of wf.versions; track ver.id) {
+          <button
+            type="button"
+            class="version-pill"
+            [class.selected]="selectedVersionId() === ver.id"
+            (click)="selectVersion(ver)"
+          >
+            <span>v{{ ver.versionNumber }}</span>
+            <app-status-badge [label]="ver.status" />
+            @if (ver.publishedAtUtc) {
+              <small>{{ ver.publishedAtUtc | date: 'shortDate' }}</small>
+            }
+          </button>
+        }
+      </div>
+    </section>
+  }
+
+  @if (!isCreateMode() && selectedVersion() && !isVersionEditable()) {
+    <div class="ww-notice ww-notice-warn msg-gap">
+      <strong>Read-only ({{ selectedVersion()?.status }}):</strong>
+      Published and archived versions cannot be modified. Click <em>Create New Draft Version</em> to edit a new draft.
+    </div>
+  }
+
+  <section class="ww-card section-gap">
+    <div class="ww-card-header">
+      <h2 class="ww-card-title">Workflow Metadata</h2>
+    </div>
+    <div class="ww-card-body">
+      <form [formGroup]="definitionForm" class="ww-form-grid">
+        <div class="ww-field">
+          <label class="ww-label" for="wfCode">Workflow Code</label>
+          <input id="wfCode" class="ww-input ww-mono" formControlName="code" placeholder="INV-APPROVAL" />
+          @if (definitionForm.controls.code.touched && definitionForm.controls.code.invalid) {
+            <span class="ww-field-error">Use letters, numbers, hyphens, or underscores.</span>
+          }
+        </div>
+        <div class="ww-field">
+          <label class="ww-label" for="wfName">Name</label>
+          <input id="wfName" class="ww-input" formControlName="name" placeholder="Invoice Approval" />
+        </div>
+        <div class="ww-field">
+          <label class="ww-label" for="wfCategory">Category</label>
+          <input id="wfCategory" class="ww-input" formControlName="category" placeholder="Finance" />
+        </div>
+        <div class="ww-field">
+          <label class="ww-label" for="wfDesc">Description</label>
+          <input id="wfDesc" class="ww-input" formControlName="description" placeholder="Approval routing for vendor invoices" />
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <form [formGroup]="versionForm">
+    <section class="ww-card section-gap">
+      <div class="ww-card-header">
+        <div>
+          <h2 class="ww-card-title">Version Settings &amp; Steps ({{ stepsArray.length }})</h2>
+          <p class="ww-card-subtitle">Requires 1 Start step, ≥ 1 End step, unique StepKeys, and a role on HumanApproval steps.</p>
+        </div>
+        @if (isVersionEditable()) {
+          <button type="button" class="ww-btn ww-btn-secondary ww-btn-sm" (click)="addStep()">
+            + Add Step
+          </button>
+        }
+      </div>
+
+      <div class="ww-card-body">
+        <div class="ww-form-grid version-meta-grid">
+          <div class="ww-field">
+            <label class="ww-label" for="changeNotes">Change Notes</label>
+            <input id="changeNotes" class="ww-input" formControlName="changeNotes" placeholder="Describe changes in this version" />
+          </div>
+          <div class="ww-field">
+            <label class="ww-label" for="defaultSla">Default Instance SLA (minutes)</label>
+            <input id="defaultSla" type="number" class="ww-input" formControlName="defaultSlaMinutes" min="1" />
+          </div>
+        </div>
+
+        <div formArrayName="steps" class="builder-list">
+          @for (stepGroup of stepsArray.controls; track $index) {
+            <div [formGroupName]="$index" class="builder-row">
+              <div class="builder-row-grid">
+                <div class="ww-field">
+                  <label class="ww-label">Step Key</label>
+                  <input class="ww-input ww-mono" formControlName="stepKey" />
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">Name</label>
+                  <input class="ww-input" formControlName="name" />
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">Type</label>
+                  <select class="ww-select" formControlName="stepType">
+                    @for (t of stepTypes; track t) {
+                      <option [value]="t">{{ t }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">Order</label>
+                  <input type="number" class="ww-input" formControlName="sequenceOrder" min="0" />
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">Assigned Role</label>
+                  <select class="ww-select" formControlName="assignedRoleId">
+                    <option [ngValue]="null">None</option>
+                    @for (r of roles(); track r.id) {
+                      <option [value]="r.id">{{ r.name }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">SLA (min)</label>
+                  <input type="number" class="ww-input" formControlName="slaMinutes" min="1" />
+                </div>
+              </div>
+
+              <div class="builder-row-foot">
+                <label class="checkbox-label">
+                  <input type="checkbox" formControlName="allowRejection" />
+                  <span>Allow Rejection</span>
+                </label>
+                @if (stepGroup.controls['configurationJson'].value) {
+                  <span class="ww-badge ww-mono">Schema Attached</span>
+                }
+                @if (isVersionEditable() && stepsArray.length > 1) {
+                  <button type="button" class="ww-btn ww-btn-danger-outline ww-btn-sm" (click)="removeStep($index)">
+                    Remove Step
+                  </button>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="ww-card section-gap">
+      <div class="ww-card-header">
+        <div>
+          <h2 class="ww-card-title">Transitions ({{ transitionsArray.length }})</h2>
+          <p class="ww-card-subtitle">Define sequential, conditional, approval, rejection, and timeout edges.</p>
+        </div>
+        @if (isVersionEditable()) {
+          <button type="button" class="ww-btn ww-btn-secondary ww-btn-sm" (click)="addTransition()">
+            + Add Transition
+          </button>
+        }
+      </div>
+
+      <div class="ww-card-body">
+        <div formArrayName="transitions" class="builder-list">
+          @for (trGroup of transitionsArray.controls; track $index) {
+            <div [formGroupName]="$index" class="builder-row">
+              <div class="builder-row-grid">
+                <div class="ww-field">
+                  <label class="ww-label">From StepKey</label>
+                  <input class="ww-input ww-mono" formControlName="fromStepKey" placeholder="start" />
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">To StepKey</label>
+                  <input class="ww-input ww-mono" formControlName="toStepKey" placeholder="approved_end" />
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">Trigger</label>
+                  <select class="ww-select" formControlName="triggerType">
+                    @for (tr of triggerTypes; track tr) {
+                      <option [value]="tr">{{ tr }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">Condition Expression</label>
+                  <input class="ww-input ww-mono" formControlName="conditionExpression" placeholder="amount > 1000" />
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">Priority</label>
+                  <input type="number" class="ww-input" formControlName="priority" />
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">Label</label>
+                  <input class="ww-input" formControlName="name" placeholder="Optional label" />
+                </div>
+              </div>
+
+              <div class="builder-row-foot">
+                <label class="checkbox-label">
+                  <input type="checkbox" formControlName="isDefault" />
+                  <span>Default Fallback</span>
+                </label>
+                @if (isVersionEditable()) {
+                  <button type="button" class="ww-btn ww-btn-danger-outline ww-btn-sm" (click)="removeTransition($index)">
+                    Remove Transition
+                  </button>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    </section>
+
+    @if (isCreateMode()) {
+      <div class="create-footer">
+        <a routerLink="/admin/workflows" class="ww-btn ww-btn-secondary">Cancel</a>
+        <button
+          type="button"
+          class="ww-btn ww-btn-primary"
+          [disabled]="saving()"
+          (click)="saveOrCreate()"
+        >
+          {{ saving() ? 'Creating...' : 'Create Workflow & Draft v1' }}
+        </button>
+      </div>
+    }
+  </form>
+}

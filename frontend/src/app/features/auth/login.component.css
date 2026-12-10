@@ -1,0 +1,144 @@
+.login-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(circle at top right, #dbeafe 0%, #f3f6fb 55%);
+}
+
+.login-panel {
+  width: 100%;
+  max-width: 960px;
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  background: var(--ww-surface);
+  border-radius: 18px;
+  border: 1px solid var(--ww-border);
+  box-shadow: var(--ww-shadow-md);
+  overflow: hidden;
+}
+
+.brand-hero {
+  background: linear-gradient(160deg, var(--ww-navy-950) 0%, var(--ww-navy-800) 100%);
+  color: #e2e8f0;
+  padding: 44px 38px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+}
+
+.hero-mark {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%);
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+
+.hero-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #93c5fd;
+}
+
+.brand-hero h1 {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #ffffff;
+}
+
+.brand-hero p {
+  font-size: 13px;
+  color: #cbd5e1;
+  line-height: 1.6;
+}
+
+.feature-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.feature-pills span {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.1);
+  color: #dbeafe;
+  border: 1px solid rgba(147, 197, 253, 0.25);
+}
+
+.login-card {
+  padding: 44px 38px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.card-head {
+  margin-bottom: 24px;
+}
+
+.card-head h2 {
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--ww-navy-900);
+}
+
+.card-head p {
+  font-size: 13px;
+  color: var(--ww-text-500);
+  margin-top: 4px;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-wrap .ww-input {
+  padding-right: 60px;
+}
+
+.toggle-pw {
+  position: absolute;
+  right: 10px;
+  background: transparent;
+  border: none;
+  color: var(--ww-blue-600);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.submit-btn {
+  margin-top: 6px;
+  padding: 11px 16px;
+  font-size: 14px;
+}
+
+@media (max-width: 780px) {
+  .login-panel {
+    grid-template-columns: 1fr;
+  }
+  .brand-hero,
+  .login-card {
+    padding: 28px 24px;
+  }
+}

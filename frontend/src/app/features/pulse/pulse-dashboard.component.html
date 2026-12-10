@@ -1,0 +1,477 @@
+<section class="ww-page-header">
+  <div>
+    <h1 class="ww-page-title">PULSE Process Intelligence</h1>
+    <p class="ww-page-subtitle">
+      Live execution telemetry, SLA compliance, bottleneck latency, rework rates, and Directly-Follows Graph.
+    </p>
+  </div>
+  <button type="button" class="ww-btn ww-btn-secondary" (click)="applyFilters()" [disabled]="loadingOverview()">
+    {{ loadingOverview() ? 'Refreshing...' : 'Refresh Analytics' }}
+  </button>
+</section>
+
+<section class="ww-card ww-filter-card">
+  <div class="ww-card-body">
+    <form [formGroup]="filterForm" (ngSubmit)="applyFilters()" class="pulse-filter-grid">
+      <div class="ww-field">
+        <label class="ww-label" for="pulse-wf">Workflow Scope</label>
+        <select id="pulse-wf" class="ww-select" formControlName="workflowDefinitionId">
+          <option value="">All Accessible Workflows</option>
+          @for (wf of workflows(); track wf.id) {
+            <option [value]="wf.id">{{ wf.name }} ({{ wf.code }})</option>
+          }
+        </select>
+      </div>
+
+      <div class="ww-field">
+        <label class="ww-label" for="pulse-status">Instance Status</label>
+        <select id="pulse-status" class="ww-select" formControlName="status">
+          <option value="">All Statuses</option>
+          @for (st of statusOptions; track st) {
+            <option [value]="st">{{ st }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="ww-field">
+        <label class="ww-label" for="pulse-from">From Date (UTC)</label>
+        <input id="pulse-from" type="date" class="ww-input" formControlName="fromUtc" />
+      </div>
+
+      <div class="ww-field">
+        <label class="ww-label" for="pulse-to">To Date (UTC)</label>
+        <input id="pulse-to" type="date" class="ww-input" formControlName="toUtc" />
+      </div>
+
+      <div class="pulse-filter-actions">
+        <button type="submit" class="ww-btn ww-btn-primary" [disabled]="loadingOverview()">
+          Apply
+        </button>
+        <button type="button" class="ww-btn ww-btn-ghost" (click)="resetFilters()" [disabled]="loadingOverview()">
+          Reset
+        </button>
+      </div>
+    </form>
+  </div>
+</section>
+
+@if (errorMessage()) {
+  <app-error-banner
+    [message]="errorMessage()!"
+    [details]="errorDetails()"
+    [showRetry]="true"
+    (retry)="applyFilters()"
+  />
+}
+
+@if (loadingOverview()) {
+  <app-loading-state message="Aggregating PULSE workflow intelligence..." />
+} @else if (activeSummary(); as summary) {
+  <section class="ww-kpi-grid pulse-kpi-grid">
+    <app-stat-card
+      label="Total Instances"
+      [value]="summary.totalInstances"
+      [hint]="summary.runningCount + ' running · ' + summary.pendingCount + ' pending'"
+      tone="navy"
+    />
+    <app-stat-card
+      label="Waiting Approval"
+      [value]="summary.waitingForApprovalCount"
+      [hint]="summary.waitingForRevisionCount + ' awaiting revision · ' + summary.completedCount + ' completed · ' + summary.rejectedCount + ' rejected'"
+      tone="warn"
+    />
+    <app-stat-card
+      label="Completion Rate"
+      [value]="(summary.completionRatePercent | number: '1.0-1') + '%'"
+      [hint]="'Avg time: ' + formatDuration(summary.averageCompletionTimeMs)"
+      tone="success"
+    />
+    <app-stat-card
+      label="SLA Breaches"
+      [value]="summary.slaBreachCount"
+      [hint]="(summary.slaBreachPercentage | number: '1.0-1') + '% instances · ' + summary.reworkCount + ' rework steps'"
+      [tone]="summary.slaBreachCount > 0 ? 'danger' : 'blue'"
+    />
+  </section>
+
+  <div class="pulse-two-col">
+    <section class="ww-card">
+      <div class="ww-card-header">
+        <div>
+          <h2 class="ww-card-title">Instance Outcome Distribution</h2>
+          <p class="ww-card-subtitle">
+            {{ summary.failedCount }} failed · {{ summary.cancelledCount }} cancelled across {{ summary.totalInstances }} instances
+          </p>
+        </div>
+      </div>
+      <div class="ww-card-body">
+        @if (statusDistribution().length === 0) {
+          <app-empty-state
+            title="No instance telemetry"
+            message="No workflow instances match the active filter criteria."
+          />
+        } @else {
+          <div class="pulse-bars">
+            @for (row of statusDistribution(); track row.label) {
+              <div class="pulse-bar-row">
+                <div class="pulse-bar-meta">
+                  <span>{{ row.label }}</span>
+                  <span class="ww-mono">{{ row.count }} ({{ row.percent }}%)</span>
+                </div>
+                <div class="pulse-bar-track">
+                  <div class="pulse-bar-fill" [class]="row.toneClass" [style.width.%]="row.percent"></div>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </section>
+
+    <section class="ww-card">
+      <div class="ww-card-header">
+        <div>
+          <h2 class="ww-card-title">Workflow Comparison</h2>
+          <p class="ww-card-subtitle">
+            Select a workflow row to inspect bottlenecks, execution paths, and its Directly-Follows Graph
+          </p>
+        </div>
+      </div>
+      <div class="ww-card-body">
+        @if ((overview()?.workflowBreakdowns?.length ?? 0) === 0) {
+          <app-empty-state
+            title="No workflow breakdown data"
+            message="Published workflows with executed instances will appear here."
+          />
+        } @else {
+          <div class="ww-table-wrap">
+            <table class="ww-table">
+              <thead>
+                <tr>
+                  <th>Workflow</th>
+                  <th>Total</th>
+                  <th>Completion</th>
+                  <th>SLA</th>
+                  <th>Rework</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (wf of overview()!.workflowBreakdowns; track wf.workflowDefinitionId) {
+                  <tr
+                    class="pulse-clickable-row"
+                    [class.pulse-row-active]="selectedWorkflowId() === wf.workflowDefinitionId"
+                    (click)="onDeepDiveWorkflowChange(wf.workflowDefinitionId)"
+                  >
+                    <td>
+                      <div class="pulse-cell-title">{{ wf.workflowName }}</div>
+                      <div class="ww-mono pulse-cell-sub">{{ wf.workflowCode }}</div>
+                    </td>
+                    <td>{{ wf.totalInstances }}</td>
+                    <td>
+                      <div class="pulse-mini-bar">
+                        <span>{{ wf.completionRatePercent | number: '1.0-1' }}%</span>
+                        <div class="pulse-bar-track pulse-bar-xs">
+                          <div class="pulse-bar-fill bar-success" [style.width.%]="wf.completionRatePercent"></div>
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <app-status-badge
+                        [label]="wf.slaBreachCount + ''"
+                        [tone]="wf.slaBreachCount > 0 ? 'danger' : 'neutral'"
+                      />
+                    </td>
+                    <td>{{ wf.reworkCount }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    </section>
+  </div>
+
+  <section class="ww-card pulse-deepdive-card">
+    <div class="ww-card-header">
+      <div>
+        <h2 class="ww-card-title">Workflow Deep-Dive & Directly-Follows Process Graph</h2>
+        <p class="ww-card-subtitle">
+          Step-level latency bottlenecks, rework attempts (AttemptNumber &gt; 1), frequent paths, and transition frequencies
+        </p>
+      </div>
+
+      <div class="pulse-selector">
+        <label class="ww-label" for="deepdive-select">Inspect Workflow</label>
+        <select
+          id="deepdive-select"
+          class="ww-select"
+          [value]="selectedWorkflowId()"
+          (change)="onDeepDiveWorkflowChange($any($event.target).value)"
+        >
+          @for (wf of workflows(); track wf.id) {
+            <option [value]="wf.id">{{ wf.name }} ({{ wf.code }})</option>
+          }
+        </select>
+      </div>
+    </div>
+
+    <div class="ww-card-body">
+      @if (detailErrorMessage()) {
+        <app-error-banner
+          [message]="detailErrorMessage()!"
+          [details]="detailErrorDetails()"
+          [showRetry]="true"
+          (retry)="selectedWorkflowId() && selectWorkflow(selectedWorkflowId(), false)"
+        />
+      }
+
+      @if (loadingDetail()) {
+        <app-loading-state message="Loading bottleneck ranking, rework metrics, and process graph..." />
+      } @else if (!selectedWorkflowId()) {
+        <app-empty-state
+          title="Select a workflow"
+          message="Choose a workflow above to render its Directly-Follows Graph and step bottleneck metrics."
+        />
+      } @else {
+        @if (workflowProcessGraph(); as graph) {
+          <div class="pulse-subsection">
+            <div class="pulse-subsection-head">
+              <h3>Directly-Follows Graph — {{ graph.workflowName }}</h3>
+              <span class="pulse-meta-pill">{{ graph.totalInstancesAnalyzed }} instances analyzed · {{ graph.edges.length }} transitions</span>
+            </div>
+
+            @if (graphLayout(); as layout) {
+              <div class="pulse-graph-scroll">
+                <svg
+                  class="pulse-graph-svg"
+                  [attr.viewBox]="'0 0 ' + layout.width + ' ' + layout.height"
+                  [attr.width]="layout.width"
+                  [attr.height]="layout.height"
+                >
+                  <defs>
+                    <marker
+                      id="pulse-arrow"
+                      viewBox="0 0 10 10"
+                      refX="8"
+                      refY="5"
+                      markerWidth="7"
+                      markerHeight="7"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+                    </marker>
+                    <marker
+                      id="pulse-arrow-warn"
+                      viewBox="0 0 10 10"
+                      refX="8"
+                      refY="5"
+                      markerWidth="7"
+                      markerHeight="7"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626" />
+                    </marker>
+                  </defs>
+
+                  @for (edge of layout.edges; track edge.sourceStepKey + '->' + edge.targetStepKey) {
+                    <path
+                      [attr.d]="edge.pathD"
+                      fill="none"
+                      [attr.stroke]="edge.isBackEdge ? '#dc2626' : '#2563eb'"
+                      [attr.stroke-width]="edge.frequency > 5 ? 2.5 : 1.75"
+                      [attr.stroke-dasharray]="edge.isBackEdge ? '5,4' : null"
+                      [attr.marker-end]="edge.isBackEdge ? 'url(#pulse-arrow-warn)' : 'url(#pulse-arrow)'"
+                    />
+                    <g [attr.transform]="'translate(' + edge.labelX + ',' + edge.labelY + ')'">
+                      <rect x="-36" y="-11" width="72" height="20" rx="10" fill="#eff6ff" stroke="#bfdbfe" />
+                      <text text-anchor="middle" y="3" class="pulse-edge-text">
+                        {{ edge.frequency }}× ({{ edge.percentageOfTransitions | number: '1.0-0' }}%)
+                      </text>
+                    </g>
+                  }
+
+                  @for (node of layout.nodes; track node.stepKey) {
+                    <g [attr.transform]="'translate(' + node.x + ',' + node.y + ')'">
+                      <rect
+                        [attr.width]="node.width"
+                        [attr.height]="node.height"
+                        rx="10"
+                        [attr.fill]="node.stepType === 'End' ? '#f8fafc' : '#ffffff'"
+                        [attr.stroke]="node.hasWarning ? '#dc2626' : '#0f2447'"
+                        [attr.stroke-width]="node.hasWarning ? 2 : 1.4"
+                      />
+                      <text x="12" y="21" class="pulse-node-title">
+                        {{ truncateLabel(node.stepName, 20) }}
+                      </text>
+                      <text x="12" y="39" class="pulse-node-meta">
+                        {{ node.stepType }} · {{ node.executionCount }} runs
+                      </text>
+                      <text x="12" y="55" class="pulse-node-sub">
+                        Avg: {{ formatDuration(node.averageDurationMs) }}
+                        @if (node.slaBreachCount > 0) {
+                          · {{ node.slaBreachCount }} SLA
+                        }
+                        @if (node.reworkCount > 0) {
+                          · {{ node.reworkCount }} rework
+                        }
+                      </text>
+                    </g>
+                  }
+                </svg>
+              </div>
+            } @else {
+              <app-empty-state
+                title="No graph transitions yet"
+                message="Run instances of this workflow to generate the Directly-Follows Process Graph."
+              />
+            }
+          </div>
+        }
+
+        <div class="pulse-two-col pulse-detail-split">
+          <div class="pulse-subsection">
+            <div class="pulse-subsection-head">
+              <h3>Step Bottlenecks & Duration</h3>
+              <span class="pulse-meta-pill">Ranked by average step duration</span>
+            </div>
+
+            @if (bottleneckRankings().length === 0) {
+              <app-empty-state
+                title="No step durations recorded"
+                message="Completed or active step executions are required to rank bottlenecks."
+              />
+            } @else {
+              <div class="ww-table-wrap">
+                <table class="ww-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Step</th>
+                      <th>Runs</th>
+                      <th>Avg / Min / Max</th>
+                      <th>SLA / Rework</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (step of bottleneckRankings(); track step.stepKey) {
+                      <tr>
+                        <td class="ww-mono">{{ step.rank }}</td>
+                        <td>
+                          <div class="pulse-cell-title">{{ step.stepName }}</div>
+                          <div class="ww-mono pulse-cell-sub">{{ step.stepType }} · {{ step.stepKey }}</div>
+                          <div class="pulse-bar-track pulse-bar-xs">
+                            <div
+                              class="pulse-bar-fill bar-info"
+                              [style.width.%]="getBottleneckBarPercent(step.averageDurationMs)"
+                            ></div>
+                          </div>
+                        </td>
+                        <td>{{ step.executionCount }}</td>
+                        <td class="ww-mono">
+                          <div>{{ formatDuration(step.averageDurationMs) }}</div>
+                          <div class="pulse-cell-sub">
+                            {{ formatDuration(step.minDurationMs) }} / {{ formatDuration(step.maxDurationMs) }}
+                          </div>
+                        </td>
+                        <td>
+                          {{ step.slaBreachCount }} SLA · {{ step.reworkCount }} rework
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+
+          <div class="pulse-subsection">
+            <div class="pulse-subsection-head">
+              <h3>Frequent Execution Paths</h3>
+              <span class="pulse-meta-pill">Actual instance traces</span>
+            </div>
+
+            @if ((workflowAnalytics()?.frequentPaths?.length ?? 0) === 0) {
+              <app-empty-state
+                title="No execution paths yet"
+                message="Start instances of this workflow to capture path frequencies."
+              />
+            } @else {
+              <div class="pulse-paths-list">
+                @for (item of workflowAnalytics()!.frequentPaths; track item.path) {
+                  <div class="pulse-path-card">
+                    <div class="pulse-path-head">
+                      <span class="ww-mono">{{ item.frequency }} instances ({{ item.percentage | number: '1.0-1' }}%)</span>
+                      <div class="pulse-bar-track pulse-bar-xs pulse-path-bar">
+                        <div class="pulse-bar-fill bar-navy" [style.width.%]="item.percentage"></div>
+                      </div>
+                    </div>
+                    <div class="pulse-path-steps">
+                      @for (step of item.steps; track $index) {
+                        <span class="pulse-step-chip">{{ step }}</span>
+                        @if (!$last) {
+                          <span class="pulse-step-arrow">→</span>
+                        }
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </div>
+
+        @if (workflowRework(); as rework) {
+          <div class="pulse-subsection">
+            <div class="pulse-subsection-head">
+              <h3>Rework Analysis (AttemptNumber &gt; 1)</h3>
+              <span class="pulse-meta-pill">
+                {{ rework.instancesWithReworkCount }} / {{ rework.totalInstances }} instances ({{ rework.reworkRatePercent | number: '1.0-1' }}%) · {{ rework.totalReworkExecutions }} total rework steps
+              </span>
+            </div>
+
+            @if (rework.steps.length === 0) {
+              <app-empty-state
+                title="Zero rework recorded"
+                message="All step executions completed on their first attempt."
+              />
+            } @else {
+              <div class="ww-table-wrap">
+                <table class="ww-table">
+                  <thead>
+                    <tr>
+                      <th>Step</th>
+                      <th>Total Runs</th>
+                      <th>Rework Count</th>
+                      <th>Max Attempt</th>
+                      <th>Rework Rate</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (step of rework.steps; track step.stepKey) {
+                      <tr>
+                        <td>
+                          <div class="pulse-cell-title">{{ step.stepName }}</div>
+                          <div class="ww-mono pulse-cell-sub">{{ step.stepKey }}</div>
+                        </td>
+                        <td>{{ step.totalExecutions }}</td>
+                        <td>
+                          <app-status-badge
+                            [label]="step.reworkCount + ''"
+                            [tone]="step.reworkCount > 0 ? 'warn' : 'neutral'"
+                          />
+                        </td>
+                        <td class="ww-mono">#{{ step.maxAttemptNumber }}</td>
+                        <td>{{ step.reworkRatePercent | number: '1.0-1' }}%</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+        }
+      }
+    </div>
+  </section>
+}

@@ -1,0 +1,168 @@
+<div class="ww-page-header">
+  <div>
+    <h1 class="ww-page-title">User Management</h1>
+    <p class="ww-page-subtitle">
+      Provision Admin, Approver, and Employee accounts and manage access status.
+    </p>
+  </div>
+  <button type="button" class="ww-btn ww-btn-primary" (click)="toggleCreatePanel()">
+    {{ showCreateForm() ? 'Cancel' : '+ Create User' }}
+  </button>
+</div>
+
+<app-error-banner
+  [message]="errorMessage()"
+  [details]="errorDetails()"
+  [showRetry]="true"
+  (retry)="loadUsersAndRoles()"
+  (dismiss)="errorMessage.set(null)"
+/>
+
+@if (successMessage()) {
+  <div class="ww-notice ww-notice-success success-gap">{{ successMessage() }}</div>
+}
+
+@if (showCreateForm()) {
+  <section class="ww-card create-card">
+    <div class="ww-card-header">
+      <div>
+        <h2 class="ww-card-title">New User Account</h2>
+        <p class="ww-card-subtitle">Passwords are hashed securely on the server.</p>
+      </div>
+    </div>
+    <div class="ww-card-body">
+      <form [formGroup]="createForm" (ngSubmit)="submitCreateUser()" novalidate>
+        <div class="ww-form-grid">
+          <div class="ww-field">
+            <label class="ww-label" for="fullName">Full Name</label>
+            <input id="fullName" class="ww-input" formControlName="fullName" placeholder="Jane Doe" />
+            @if (createForm.controls.fullName.touched && createForm.controls.fullName.invalid) {
+              <span class="ww-field-error">Full name is required.</span>
+            }
+          </div>
+
+          <div class="ww-field">
+            <label class="ww-label" for="userEmail">Email Address</label>
+            <input id="userEmail" type="email" class="ww-input" formControlName="email" placeholder="jane@company.com" />
+            @if (createForm.controls.email.touched && createForm.controls.email.invalid) {
+              <span class="ww-field-error">Valid email is required.</span>
+            }
+          </div>
+
+          <div class="ww-field">
+            <label class="ww-label" for="userPassword">Initial Password (min 8 chars)</label>
+            <input id="userPassword" type="password" class="ww-input" formControlName="password" placeholder="••••••••" />
+            @if (createForm.controls.password.touched && createForm.controls.password.invalid) {
+              <span class="ww-field-error">Password must be at least 8 characters.</span>
+            }
+          </div>
+
+          <div class="ww-field">
+            <label class="ww-label" for="userRole">Role</label>
+            <select id="userRole" class="ww-select" formControlName="role">
+              @for (r of roles(); track r.id) {
+                <option [value]="r.name">{{ r.name }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="ww-field">
+            <label class="ww-label" for="department">Department (optional)</label>
+            <input id="department" class="ww-input" formControlName="department" placeholder="Finance" />
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="ww-btn ww-btn-primary" [disabled]="submitting()">
+            {{ submitting() ? 'Creating...' : 'Create Account' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </section>
+}
+
+<section class="ww-card">
+  <div class="ww-card-header filters-bar">
+    <div class="filter-group">
+      <input
+        type="search"
+        class="ww-input search-input"
+        placeholder="Search by name, email, or department..."
+        [value]="searchTerm()"
+        (input)="searchTerm.set($any($event.target).value)"
+      />
+      <select
+        class="ww-select role-select"
+        [value]="roleFilter()"
+        (change)="roleFilter.set($any($event.target).value)"
+      >
+        <option value="All">All Roles</option>
+        @for (r of roles(); track r.id) {
+          <option [value]="r.name">{{ r.name }}</option>
+        }
+      </select>
+    </div>
+    <span class="count-label">{{ filteredUsers().length }} user(s)</span>
+  </div>
+
+  @if (loading()) {
+    <app-loading-state message="Loading users..." />
+  } @else if (filteredUsers().length === 0) {
+    <app-empty-state
+      title="No matching users"
+      message="Adjust your search filter or create a new user account."
+    />
+  } @else {
+    <div class="ww-table-wrap">
+      <table class="ww-table">
+        <thead>
+          <tr>
+            <th>User</th>
+            <th>Role</th>
+            <th>Department</th>
+            <th>Status</th>
+            <th>Last Sign In</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (u of filteredUsers(); track u.id) {
+            <tr>
+              <td>
+                <div class="user-name">{{ u.fullName }}</div>
+                <div class="user-email">{{ u.email }}</div>
+              </td>
+              <td><app-status-badge [label]="u.role" /></td>
+              <td>{{ u.department || '—' }}</td>
+              <td>
+                <app-status-badge [label]="u.isActive ? 'Active' : 'Inactive'" />
+              </td>
+              <td>
+                {{ u.lastLoginAtUtc ? (u.lastLoginAtUtc | date: 'medium') : 'Never' }}
+              </td>
+              <td class="align-right">
+                <button
+                  type="button"
+                  class="ww-btn ww-btn-sm"
+                  [class.ww-btn-danger-outline]="u.isActive"
+                  [class.ww-btn-secondary]="!u.isActive"
+                  [disabled]="togglingUserId() === u.id || u.id === currentUserId()"
+                  (click)="toggleUserStatus(u)"
+                >
+                  @if (togglingUserId() === u.id) {
+                    Updating...
+                  } @else if (u.id === currentUserId()) {
+                    Current User
+                  } @else {
+                    {{ u.isActive ? 'Deactivate' : 'Activate' }}
+                  }
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

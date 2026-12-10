@@ -1,0 +1,375 @@
+<div class="ww-page-header">
+  <div>
+    <div class="breadcrumb">
+      <a routerLink="/admin/workflows">← Workflows</a>
+    </div>
+    <h1 class="ww-page-title">WEAVE AI Workflow Generator</h1>
+    <p class="ww-page-subtitle">
+      Describe a business process in plain English, review &amp; edit the generated configuration, then save explicitly as a Draft.
+    </p>
+  </div>
+</div>
+
+<app-error-banner
+  [message]="errorMessage()"
+  [details]="errorDetails()"
+  (dismiss)="errorMessage.set(null)"
+/>
+
+@if (statusMessage() && !errorMessage()) {
+  <div class="ww-notice ww-notice-info ai-gap">{{ statusMessage() }}</div>
+}
+
+<section class="ww-card ai-gap">
+  <div class="ww-card-header">
+    <div>
+      <h2 class="ww-card-title">1. Describe Business Process</h2>
+      <p class="ww-card-subtitle">
+        AI generates a preview only — workflows are never auto-saved or auto-published.
+      </p>
+    </div>
+  </div>
+  <div class="ww-card-body">
+    <div class="prompt-chips">
+      @for (sample of samplePrompts; track sample.label) {
+        <button
+          type="button"
+          class="ww-btn ww-btn-secondary ww-btn-sm"
+          [disabled]="generating() || saving()"
+          (click)="applySamplePrompt(sample.text)"
+        >
+          {{ sample.label }}
+        </button>
+      }
+    </div>
+
+    <form [formGroup]="promptForm" (ngSubmit)="generateDraft()">
+      <div class="ww-field ai-gap">
+        <label class="ww-label" for="aiDescription">Process Description</label>
+        <textarea
+          id="aiDescription"
+          rows="4"
+          class="ww-textarea"
+          formControlName="description"
+          placeholder="Example: Expense reimbursement request with amount, department, and justification. Amounts over 1000 require Approver manager approval within 24 hours; rejections return for revision."
+        ></textarea>
+        @if (promptForm.controls.description.touched && promptForm.controls.description.invalid) {
+          <span class="ww-field-error">Enter at least 10 characters describing the workflow steps, form inputs, and rules.</span>
+        }
+      </div>
+
+      <div class="ww-form-grid ai-hints-grid">
+        <div class="ww-field">
+          <label class="ww-label" for="aiCodeHint">Workflow Code Hint (optional)</label>
+          <input id="aiCodeHint" class="ww-input ww-mono" formControlName="workflowCodeHint" placeholder="EXPENSE_AI" />
+        </div>
+        <div class="ww-field">
+          <label class="ww-label" for="aiCatHint">Category Hint (optional)</label>
+          <input id="aiCatHint" class="ww-input" formControlName="categoryHint" placeholder="Finance" />
+        </div>
+        <div class="ww-field">
+          <label class="ww-label" for="aiSlaHint">Default SLA Minutes (optional)</label>
+          <input id="aiSlaHint" type="number" class="ww-input" formControlName="defaultSlaMinutes" placeholder="1440" />
+        </div>
+      </div>
+
+      <div class="ai-actions-row">
+        <button type="submit" class="ww-btn ww-btn-primary" [disabled]="generating() || saving()">
+          {{ generating() ? 'Generating Draft Preview...' : 'Generate Workflow Preview' }}
+        </button>
+      </div>
+    </form>
+
+    @if (generating()) {
+      <div class="ai-gap-top">
+        <app-loading-state message="WEAVE AI is structuring form fields, approval steps, and conditions..." />
+      </div>
+    }
+  </div>
+</section>
+
+@if (generatedResult(); as res) {
+  <section class="ww-card ai-gap">
+    <div class="ww-card-header">
+      <div>
+        <h2 class="ww-card-title">2. Review &amp; Edit Workflow Preview</h2>
+        <p class="ww-card-subtitle">All edits below are validated before creating an unpublished Draft.</p>
+      </div>
+
+      <div class="provenance-badges">
+        @if (res.provenance.isGenerativeAi) {
+          <app-status-badge [label]="'Generative AI · ' + res.provenance.providerUsed" tone="navy" />
+        } @else {
+          <app-status-badge [label]="'Rule-Based Generation · ' + res.provenance.providerUsed" tone="warn" />
+        }
+        @if (res.provenance.modelUsed) {
+          <span class="ww-mono model-pill">{{ res.provenance.modelUsed }}</span>
+        }
+        @if (validationResult()?.isValid) {
+          <app-status-badge label="Graph Valid" tone="success" />
+        } @else {
+          <app-status-badge label="Needs Fixes" tone="danger" />
+        }
+      </div>
+    </div>
+
+    <div class="ww-card-body">
+      @if (res.provenance.fallbackUsed || res.warnings.length > 0) {
+        <div class="ww-notice ww-notice-warn ai-gap">
+          <strong>{{ res.provenance.fallbackUsed ? 'Fallback Active (Rule-Based):' : 'Generation Notes:' }}</strong>
+          <ul class="warn-list">
+            @for (w of res.warnings; track $index) {
+              <li>{{ w }}</li>
+            }
+          </ul>
+        </div>
+      }
+
+      @if (validationResult(); as val) {
+        @if (!val.isValid) {
+          <div class="ww-notice ww-notice-danger ai-gap">
+            <strong>Validation Issues ({{ val.errors.length }}):</strong>
+            <ul class="warn-list">
+              @for (err of val.errors; track $index) {
+                <li>{{ err }}</li>
+              }
+            </ul>
+          </div>
+        }
+      }
+
+      <h3 class="subhead">Workflow Metadata</h3>
+      <form [formGroup]="metadataForm" class="ww-form-grid ai-gap">
+        <div class="ww-field">
+          <label class="ww-label" for="metaCode">Code</label>
+          <input id="metaCode" class="ww-input ww-mono" formControlName="code" />
+        </div>
+        <div class="ww-field">
+          <label class="ww-label" for="metaName">Name</label>
+          <input id="metaName" class="ww-input" formControlName="name" />
+        </div>
+        <div class="ww-field">
+          <label class="ww-label" for="metaCat">Category</label>
+          <input id="metaCat" class="ww-input" formControlName="category" />
+        </div>
+        <div class="ww-field">
+          <label class="ww-label" for="metaSla">Default SLA (min)</label>
+          <input id="metaSla" type="number" class="ww-input" formControlName="defaultSlaMinutes" />
+        </div>
+        <div class="ww-field span-2">
+          <label class="ww-label" for="metaDesc">Description</label>
+          <input id="metaDesc" class="ww-input" formControlName="description" />
+        </div>
+        <div class="ww-field span-2">
+          <label class="ww-label" for="metaNotes">Draft Change Notes</label>
+          <input id="metaNotes" class="ww-input" formControlName="changeNotes" />
+        </div>
+      </form>
+
+      <form [formGroup]="previewForm">
+        <div class="section-bar">
+          <h3 class="subhead">Request Form Fields &amp; Validation Rules ({{ formFieldsArray.length }})</h3>
+          <button type="button" class="ww-btn ww-btn-secondary ww-btn-sm" (click)="addFormField()">
+            + Add Field
+          </button>
+        </div>
+
+        <div formArrayName="formFields" class="editor-list ai-gap">
+          @for (fieldCtrl of formFieldsArray.controls; track $index) {
+            <div [formGroupName]="$index" class="editor-card">
+              <div class="ww-form-grid field-row-grid">
+                <div class="ww-field">
+                  <label class="ww-label">Key</label>
+                  <input class="ww-input ww-mono" formControlName="key" />
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">Label</label>
+                  <input class="ww-input" formControlName="label" />
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">Type</label>
+                  <select class="ww-select" formControlName="type">
+                    @for (t of fieldTypes; track t) {
+                      <option [value]="t">{{ t }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="ww-field check-field">
+                  <label class="check-label">
+                    <input type="checkbox" formControlName="required" /> Required
+                  </label>
+                </div>
+              </div>
+
+              <div class="ww-form-grid field-val-grid">
+                <div class="ww-field">
+                  <label class="ww-label">Min / Max (Numeric)</label>
+                  <div class="inline-pair">
+                    <input type="number" class="ww-input" formControlName="min" placeholder="Min" />
+                    <input type="number" class="ww-input" formControlName="max" placeholder="Max" />
+                  </div>
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">MinLen / MaxLen</label>
+                  <div class="inline-pair">
+                    <input type="number" class="ww-input" formControlName="minLength" placeholder="Min" />
+                    <input type="number" class="ww-input" formControlName="maxLength" placeholder="Max" />
+                  </div>
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">Regex Pattern / Options CSV</label>
+                  @if (fieldCtrl.controls['type'].value === 'select') {
+                    <input class="ww-input" formControlName="optionsCsv" placeholder="Finance, HR, IT" />
+                  } @else {
+                    <input class="ww-input ww-mono" formControlName="pattern" placeholder="Regex pattern" />
+                  }
+                </div>
+                <div class="ww-field remove-col">
+                  <button
+                    type="button"
+                    class="ww-btn ww-btn-danger-outline ww-btn-sm"
+                    (click)="removeFormField($index)"
+                  >
+                    Remove Field
+                  </button>
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+
+        <div class="section-bar">
+          <h3 class="subhead">Workflow Steps ({{ stepsArray.length }})</h3>
+          <button type="button" class="ww-btn ww-btn-secondary ww-btn-sm" (click)="addStep()">
+            + Add Step
+          </button>
+        </div>
+
+        <div formArrayName="steps" class="editor-list ai-gap">
+          @for (stepCtrl of stepsArray.controls; track $index) {
+            <div [formGroupName]="$index" class="editor-card">
+              <div class="ww-form-grid step-grid">
+                <div class="ww-field">
+                  <label class="ww-label">Step Key</label>
+                  <input class="ww-input ww-mono" formControlName="stepKey" />
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">Step Name</label>
+                  <input class="ww-input" formControlName="name" />
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">Type</label>
+                  <select class="ww-select" formControlName="stepType">
+                    @for (st of stepTypes; track st) {
+                      <option [value]="st">{{ st }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">Assigned Role</label>
+                  <select class="ww-select" formControlName="assignedRoleId">
+                    <option [ngValue]="null">— None —</option>
+                    @for (r of roles(); track r.id) {
+                      <option [value]="r.id">{{ r.name }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">SLA (min)</label>
+                  <input type="number" class="ww-input" formControlName="slaMinutes" />
+                </div>
+                <div class="ww-field check-field">
+                  <label class="check-label">
+                    <input type="checkbox" formControlName="allowRejection" /> Allow Reject
+                  </label>
+                </div>
+                <div class="ww-field remove-col">
+                  <button
+                    type="button"
+                    class="ww-btn ww-btn-danger-outline ww-btn-sm"
+                    (click)="removeStep($index)"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+
+        <div class="section-bar">
+          <h3 class="subhead">Transitions &amp; Conditions ({{ transitionsArray.length }})</h3>
+          <button type="button" class="ww-btn ww-btn-secondary ww-btn-sm" (click)="addTransition()">
+            + Add Transition
+          </button>
+        </div>
+
+        <div formArrayName="transitions" class="editor-list ai-gap">
+          @for (trCtrl of transitionsArray.controls; track $index) {
+            <div [formGroupName]="$index" class="editor-card">
+              <div class="ww-form-grid tr-grid">
+                <div class="ww-field">
+                  <label class="ww-label">From Step</label>
+                  <input class="ww-input ww-mono" formControlName="fromStepKey" />
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">To Step</label>
+                  <input class="ww-input ww-mono" formControlName="toStepKey" />
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">Trigger</label>
+                  <select class="ww-select" formControlName="triggerType">
+                    @for (tt of triggerTypes; track tt) {
+                      <option [value]="tt">{{ tt }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">Condition Expression</label>
+                  <input class="ww-input ww-mono" formControlName="conditionExpression" placeholder="amount > 1000" />
+                </div>
+                <div class="ww-field">
+                  <label class="ww-label">Priority</label>
+                  <input type="number" class="ww-input" formControlName="priority" />
+                </div>
+                <div class="ww-field check-field">
+                  <label class="check-label">
+                    <input type="checkbox" formControlName="isDefault" /> Default
+                  </label>
+                </div>
+                <div class="ww-field remove-col">
+                  <button
+                    type="button"
+                    class="ww-btn ww-btn-danger-outline ww-btn-sm"
+                    (click)="removeTransition($index)"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      </form>
+
+      <div class="confirm-footer">
+        <button
+          type="button"
+          class="ww-btn ww-btn-secondary"
+          [disabled]="saving()"
+          (click)="validateEditedConfiguration()"
+        >
+          Validate Edited Draft
+        </button>
+        <button
+          type="button"
+          class="ww-btn ww-btn-primary"
+          [disabled]="saving()"
+          (click)="confirmAndSaveDraft()"
+        >
+          {{ saving() ? 'Saving Draft...' : 'Confirm & Save as Draft' }}
+        </button>
+      </div>
+    </div>
+  </section>
+}

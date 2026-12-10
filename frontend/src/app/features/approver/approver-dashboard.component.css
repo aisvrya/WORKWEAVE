@@ -1,0 +1,85 @@
+.msg-gap {
+  margin-bottom: 16px;
+}
+
+.tabs-bar {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.tab-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tab-btn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ww-border-strong);
+  background: var(--ww-surface);
+  color: var(--ww-text-700);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab-btn.active {
+  background: var(--ww-navy-900);
+  border-color: var(--ww-navy-900);
+  color: #ffffff;
+}
+
+.selected-row {
+  background: var(--ww-blue-50);
+}
+
+.task-title,
+.wf-title {
+  font-weight: 600;
+  color: var(--ww-navy-900);
+}
+
+.sub-meta {
+  font-size: 11px;
+  color: var(--ww-text-500);
+}
+
+.badge-stack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.align-right {
+  text-align: right;
+}
+
+.row-actions {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.decision-card {
+  margin-top: 20px;
+}
+
+.claim-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--ww-text-700);
+}
+
+.decision-actions {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}

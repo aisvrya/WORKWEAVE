@@ -1,0 +1,317 @@
+:root {
+  --ww-navy-950: #0a1931;
+  --ww-navy-900: #0f2447;
+  --ww-navy-800: #173363;
+  --ww-navy-700: #1f4482;
+  --ww-blue-600: #2563eb;
+  --ww-blue-500: #3b82f6;
+  --ww-blue-100: #dbeafe;
+  --ww-blue-50: #eff6ff;
+
+  --ww-bg: #f3f6fb;
+  --ww-surface: #ffffff;
+  --ww-surface-alt: #f8fafd;
+  --ww-border: #dce4f0;
+  --ww-border-strong: #c4d1e5;
+
+  --ww-text-900: #0f172a;
+  --ww-text-700: #334155;
+  --ww-text-500: #64748b;
+  --ww-text-400: #94a3b8;
+
+  --ww-success-bg: #ecfdf3;
+  --ww-success-text: #15803d;
+  --ww-success-border: #bbf7d0;
+
+  --ww-warn-bg: #fffbeb;
+  --ww-warn-text: #b45309;
+  --ww-warn-border: #fde68a;
+
+  --ww-danger-bg: #fef2f2;
+  --ww-danger-text: #b91c1c;
+  --ww-danger-border: #fecaca;
+
+  --ww-radius-sm: 6px;
+  --ww-radius-md: 10px;
+  --ww-radius-lg: 14px;
+  --ww-shadow-sm: 0 1px 2px rgba(15, 36, 71, 0.05);
+  --ww-shadow-md: 0 8px 24px rgba(15, 36, 71, 0.08);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--ww-bg);
+  color: var(--ww-text-900);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+.ww-card {
+  background: var(--ww-surface);
+  border: 1px solid var(--ww-border);
+  border-radius: var(--ww-radius-lg);
+  box-shadow: var(--ww-shadow-sm);
+}
+
+.ww-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--ww-border);
+}
+
+.ww-card-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ww-navy-900);
+}
+
+.ww-card-subtitle {
+  font-size: 12px;
+  color: var(--ww-text-500);
+  margin-top: 2px;
+}
+
+.ww-card-body {
+  padding: 20px;
+}
+
+.ww-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.ww-page-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ww-navy-900);
+  letter-spacing: -0.02em;
+}
+
+.ww-page-subtitle {
+  font-size: 13px;
+  color: var(--ww-text-500);
+  margin-top: 4px;
+}
+
+.ww-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: var(--ww-radius-sm);
+  border: 1px solid transparent;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.ww-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ww-btn-primary {
+  background: var(--ww-blue-600);
+  color: #ffffff;
+}
+
+.ww-btn-primary:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.ww-btn-navy {
+  background: var(--ww-navy-900);
+  color: #ffffff;
+}
+
+.ww-btn-navy:hover:not(:disabled) {
+  background: var(--ww-navy-800);
+}
+
+.ww-btn-secondary {
+  background: var(--ww-surface);
+  color: var(--ww-text-700);
+  border-color: var(--ww-border-strong);
+}
+
+.ww-btn-secondary:hover:not(:disabled) {
+  background: var(--ww-surface-alt);
+}
+
+.ww-btn-danger-outline {
+  background: var(--ww-surface);
+  color: var(--ww-danger-text);
+  border-color: var(--ww-danger-border);
+}
+
+.ww-btn-danger-outline:hover:not(:disabled) {
+  background: var(--ww-danger-bg);
+}
+
+.ww-btn-sm {
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.ww-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.ww-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ww-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ww-text-700);
+}
+
+.ww-input,
+.ww-select,
+.ww-textarea {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: var(--ww-radius-sm);
+  border: 1px solid var(--ww-border-strong);
+  background: var(--ww-surface);
+  color: var(--ww-text-900);
+  font-family: inherit;
+  font-size: 13px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ww-input:focus,
+.ww-select:focus,
+.ww-textarea:focus {
+  outline: none;
+  border-color: var(--ww-blue-600);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.ww-input:disabled,
+.ww-select:disabled,
+.ww-textarea:disabled {
+  background: var(--ww-surface-alt);
+  color: var(--ww-text-500);
+  cursor: not-allowed;
+}
+
+.ww-field-error {
+  font-size: 11px;
+  color: var(--ww-danger-text);
+}
+
+.ww-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.ww-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.ww-table th {
+  text-align: left;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ww-text-500);
+  background: var(--ww-surface-alt);
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--ww-border);
+  white-space: nowrap;
+}
+
+.ww-table td {
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--ww-border);
+  color: var(--ww-text-700);
+  vertical-align: middle;
+}
+
+.ww-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.ww-table tbody tr:hover {
+  background: #f8fbff;
+}
+
+.ww-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+}
+
+.ww-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.ww-notice {
+  padding: 12px 16px;
+  border-radius: var(--ww-radius-md);
+  font-size: 13px;
+  border: 1px solid;
+}
+
+.ww-notice-info {
+  background: var(--ww-blue-50);
+  color: var(--ww-navy-800);
+  border-color: var(--ww-blue-100);
+}
+
+.ww-notice-success {
+  background: var(--ww-success-bg);
+  color: var(--ww-success-text);
+  border-color: var(--ww-success-border);
+}
+
+.ww-notice-warn {
+  background: var(--ww-warn-bg);
+  color: var(--ww-warn-text);
+  border-color: var(--ww-warn-border);
+}

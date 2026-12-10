@@ -1,0 +1,232 @@
+<div class="ww-page-header">
+  <div>
+    <h1 class="ww-page-title">Approver Task Queue</h1>
+    <p class="ww-page-subtitle">
+      Claim pending human tasks, inspect request payloads, and submit approval or rejection decisions.
+    </p>
+  </div>
+  <button type="button" class="ww-btn ww-btn-secondary" (click)="loadTasks()">Refresh Queue</button>
+</div>
+
+<app-error-banner
+  [message]="errorMessage()"
+  [details]="errorDetails()"
+  [showRetry]="true"
+  (retry)="loadTasks()"
+  (dismiss)="errorMessage.set(null)"
+/>
+
+@if (successMessage()) {
+  <div class="ww-notice ww-notice-success msg-gap">{{ successMessage() }}</div>
+}
+
+<section class="ww-kpi-grid">
+  <app-stat-card label="Accessible Tasks" [value]="tasks().length" tone="navy" [loading]="loading()" />
+  <app-stat-card label="Pending (Unclaimed)" [value]="pendingCount()" tone="warn" [loading]="loading()" />
+  <app-stat-card label="Claimed by Me" [value]="claimedByMeCount()" tone="blue" [loading]="loading()" />
+  <app-stat-card label="SLA Breached / Overdue" [value]="slaBreachedCount()" tone="danger" [loading]="loading()" />
+</section>
+
+<section class="ww-card">
+  <div class="ww-card-header tabs-bar">
+    <div class="tab-group">
+      <button
+        type="button"
+        class="tab-btn"
+        [class.active]="activeFilter() === 'All'"
+        (click)="activeFilter.set('All')"
+      >
+        All ({{ tasks().length }})
+      </button>
+      <button
+        type="button"
+        class="tab-btn"
+        [class.active]="activeFilter() === 'Pending'"
+        (click)="activeFilter.set('Pending')"
+      >
+        Pending ({{ pendingCount() }})
+      </button>
+      <button
+        type="button"
+        class="tab-btn"
+        [class.active]="activeFilter() === 'Mine'"
+        (click)="activeFilter.set('Mine')"
+      >
+        Claimed by Me ({{ claimedByMeCount() }})
+      </button>
+      <button
+        type="button"
+        class="tab-btn"
+        [class.active]="activeFilter() === 'Overdue'"
+        (click)="activeFilter.set('Overdue')"
+      >
+        Overdue ({{ slaBreachedCount() }})
+      </button>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <app-loading-state message="Loading approval queue..." />
+  } @else if (filteredTasks().length === 0) {
+    <app-empty-state
+      title="No tasks in this queue"
+      message="There are currently no pending or claimed approval tasks matching this filter."
+    />
+  } @else {
+    <div class="ww-table-wrap">
+      <table class="ww-table">
+        <thead>
+          <tr>
+            <th>Task</th>
+            <th>Workflow</th>
+            <th>Role / Assignee</th>
+            <th>Status</th>
+            <th>SLA Due</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (task of filteredTasks(); track task.id) {
+            <tr [class.selected-row]="selectedTask()?.id === task.id">
+              <td>
+                <div class="task-title">{{ task.title }}</div>
+                <div class="ww-mono sub-meta">{{ task.stepKey }}</div>
+              </td>
+              <td>
+                <div class="wf-title">{{ task.workflowName }}</div>
+                <div class="ww-mono sub-meta">{{ task.workflowCode }}</div>
+              </td>
+              <td>
+                <div>{{ task.assignedRoleName || 'Any Role' }}</div>
+                @if (task.assignedToEmail) {
+                  <div class="sub-meta">{{ task.assignedToEmail }}</div>
+                }
+              </td>
+              <td>
+                <div class="badge-stack">
+                  <app-status-badge [label]="task.status" />
+                  @if (task.isSlaBreached || isPastDue(task)) {
+                    <app-status-badge label="SLA Overdue" tone="danger" />
+                  }
+                </div>
+              </td>
+              <td>
+                {{ task.dueAtUtc ? (task.dueAtUtc | date: 'short') : 'No SLA' }}
+              </td>
+              <td class="align-right">
+                <div class="row-actions">
+                  <button
+                    type="button"
+                    class="ww-btn ww-btn-secondary ww-btn-sm"
+                    (click)="inspectTask(task)"
+                  >
+                    Inspect
+                  </button>
+                  @if (task.status === 'Pending') {
+                    <button
+                      type="button"
+                      class="ww-btn ww-btn-primary ww-btn-sm"
+                      [disabled]="claimingTaskId() === task.id"
+                      (click)="claimTask(task)"
+                    >
+                      {{ claimingTaskId() === task.id ? 'Claiming...' : 'Claim' }}
+                    </button>
+                  }
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
+
+@if (selectedTask(); as task) {
+  <section class="ww-card decision-card">
+    <div class="ww-card-header">
+      <div>
+        <h2 class="ww-card-title">Task Decision — {{ task.title }}</h2>
+        <p class="ww-card-subtitle">
+          {{ task.workflowName }} ({{ task.workflowCode }}) · Step <span class="ww-mono">{{ task.stepKey }}</span>
+        </p>
+      </div>
+      <app-status-badge [label]="task.status" />
+    </div>
+
+    <div class="ww-card-body">
+      @if (task.instructions) {
+        <div class="ww-notice ww-notice-info msg-gap">
+          <strong>Instructions:</strong> {{ task.instructions }}
+        </div>
+      }
+
+      @if (task.status === 'Pending') {
+        <div class="claim-prompt">
+          <span>This task is currently unclaimed. Claim it to lock ownership and submit a decision.</span>
+          <button
+            type="button"
+            class="ww-btn ww-btn-primary"
+            [disabled]="claimingTaskId() === task.id"
+            (click)="claimTask(task)"
+          >
+            {{ claimingTaskId() === task.id ? 'Claiming...' : 'Claim Task' }}
+          </button>
+        </div>
+      } @else if (canActOnSelected()) {
+        <form [formGroup]="decisionForm" novalidate>
+          <div class="ww-field">
+            <label class="ww-label" for="decisionComment">Decision Comment (optional)</label>
+            <textarea
+              id="decisionComment"
+              rows="3"
+              class="ww-textarea"
+              formControlName="comment"
+              placeholder="Add justification, policy notes, or feedback..."
+            ></textarea>
+            @if (decisionForm.controls.comment.touched && decisionForm.controls.comment.invalid) {
+              <span class="ww-field-error">Comment must not exceed 2000 characters.</span>
+            }
+          </div>
+
+          <div class="decision-actions">
+            @if (!task.allowRejection) {
+              <span class="sub-meta">Rejection is disabled for this step.</span>
+            } @else {
+              <button
+                type="button"
+                class="ww-btn ww-btn-danger-outline"
+                [disabled]="submittingDecision()"
+                (click)="submitDecision(false)"
+              >
+                {{ submittingDecision() ? 'Submitting...' : 'Reject Task' }}
+              </button>
+            }
+
+            <button
+              type="button"
+              class="ww-btn ww-btn-primary"
+              [disabled]="submittingDecision()"
+              (click)="submitDecision(true)"
+            >
+              {{ submittingDecision() ? 'Submitting...' : 'Approve Task' }}
+            </button>
+          </div>
+        </form>
+      } @else {
+        <div class="ww-notice ww-notice-warn">
+          This task is claimed by {{ task.assignedToEmail || 'another approver' }} and cannot be actioned by you.
+        </div>
+      }
+    </div>
+  </section>
+}
+
+@if (selectedInstanceDetail() || loadingDetail() || detailError()) {
+  <app-instance-detail-panel
+    [instance]="selectedInstanceDetail()"
+    [loading]="loadingDetail()"
+    [errorMessage]="detailError()"
+    (close)="closeDetail()"
+  />
+}

@@ -1,0 +1,63 @@
+# =========================
+# .NET / C# / Visual Studio
+# =========================
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+publish/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+appsettings.Local.json
+appsettings.*.local.json
+*.csproj.user
+
+# =========================
+# Angular / Node
+# =========================
+node_modules/
+dist/
+out-tsc/
+.angular/
+tmp/
+coverage/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# =========================
+# Docker / Environment / Secrets
+# =========================
+.env
+.env.local
+.env.*.local
+docker-compose.override.yml
+*.pfx
+*.pem
+*.key
+*.crt
+*.cer
+
+# =========================
+# OS / Editors
+# =========================
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+*.swo
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json

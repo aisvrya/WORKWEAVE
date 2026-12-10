@@ -1,0 +1,15 @@
+.git/
+.vs/
+.vscode/
+.idea/
+.DS_Store
+.env
+.env.*
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/.angular/
+**/coverage/
+**/TestResults/
+backend/WorkWeave.API.Tests/

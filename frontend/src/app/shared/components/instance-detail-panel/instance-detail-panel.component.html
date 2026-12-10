@@ -1,0 +1,133 @@
+<section class="ww-card detail-panel">
+  <div class="ww-card-header">
+    <div>
+      <h2 class="ww-card-title">
+        @if (instance(); as inst) {
+          Request Details — {{ inst.workflowName }} (v{{ inst.versionNumber }})
+        } @else {
+          Request Execution Details
+        }
+      </h2>
+      @if (instance(); as inst) {
+        <p class="ww-card-subtitle ww-mono">
+          {{ inst.correlationKey || inst.id }}
+        </p>
+      }
+    </div>
+    <button type="button" class="ww-btn ww-btn-secondary ww-btn-sm" (click)="close.emit()">
+      Close
+    </button>
+  </div>
+
+  <div class="ww-card-body">
+    <app-error-banner [message]="errorMessage()" [dismissible]="false" />
+
+    @if (loading()) {
+      <app-loading-state message="Loading execution history..." />
+    } @else if (instance(); as inst) {
+      <div class="meta-grid">
+        <div class="meta-item">
+          <span class="meta-label">Status</span>
+          <app-status-badge [label]="inst.status" />
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Current Step</span>
+          <strong>{{ inst.currentStepName || inst.currentStepKey || '—' }}</strong>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Priority</span>
+          <app-status-badge [label]="inst.priority" />
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Started</span>
+          <span>{{ (inst.startedAtUtc || inst.createdAtUtc) | date: 'medium' }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Completed</span>
+          <span>{{ inst.completedAtUtc ? (inst.completedAtUtc | date: 'medium') : 'In Progress' }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">SLA Due</span>
+          <span>{{ inst.dueAtUtc ? (inst.dueAtUtc | date: 'medium') : 'None' }}</span>
+        </div>
+      </div>
+
+      @if (inst.outcomeReason) {
+        <div class="ww-notice ww-notice-info outcome-box">
+          <strong>Outcome:</strong> {{ inst.outcomeReason }}
+        </div>
+      }
+
+      @if (formattedInputPayload(); as payload) {
+        <div class="sub-block">
+          <h3>Request Input Payload</h3>
+          <pre class="json-box">{{ payload }}</pre>
+        </div>
+      }
+
+      <div class="sub-block">
+        <h3>Step Execution History ({{ inst.stepExecutions.length }})</h3>
+        <div class="ww-table-wrap">
+          <table class="ww-table">
+            <thead>
+              <tr>
+                <th>Step</th>
+                <th>Type</th>
+                <th>Attempt</th>
+                <th>Status</th>
+                <th>Duration</th>
+                <th>SLA</th>
+                <th>Started</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (step of inst.stepExecutions; track step.id) {
+                <tr>
+                  <td>
+                    <div class="step-title">{{ step.stepName }}</div>
+                    <div class="ww-mono muted-sub">{{ step.stepKey }}</div>
+                  </td>
+                  <td>{{ step.stepType }}</td>
+                  <td>#{{ step.attemptNumber }}</td>
+                  <td><app-status-badge [label]="step.status" /></td>
+                  <td>{{ step.durationMs !== null ? step.durationMs + ' ms' : '—' }}</td>
+                  <td>
+                    @if (step.isSlaBreached) {
+                      <app-status-badge label="Breached" tone="danger" />
+                    } @else {
+                      <span class="muted-sub">OK</span>
+                    }
+                  </td>
+                  <td>{{ step.startedAtUtc | date: 'short' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="sub-block">
+        <h3>Audit Event Trail ({{ inst.eventLogs.length }})</h3>
+        <div class="timeline">
+          @for (ev of inst.eventLogs; track ev.id) {
+            <div class="timeline-item">
+              <div class="timeline-dot"></div>
+              <div class="timeline-content">
+                <div class="timeline-head">
+                  <app-status-badge [label]="ev.eventType" tone="info" />
+                  @if (ev.fromStepKey && ev.toStepKey) {
+                    <span class="ww-mono">{{ ev.fromStepKey }} → {{ ev.toStepKey }}</span>
+                  } @else if (ev.stepKey) {
+                    <span class="ww-mono">{{ ev.stepKey }}</span>
+                  }
+                  <span class="timeline-time">{{ ev.occurredAtUtc | date: 'medium' }}</span>
+                </div>
+                <div class="timeline-summary">{{ ev.summary }}</div>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    }
+  </div>
+</section>

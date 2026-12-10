@@ -1,0 +1,73 @@
+<div class="shell">
+  @if (mobileNavOpen()) {
+    <div class="backdrop" (click)="closeMobileNav()"></div>
+  }
+
+  <aside class="sidebar" [class.open]="mobileNavOpen()">
+    <div class="brand">
+      <div class="brand-mark">W</div>
+      <div>
+        <div class="brand-name">WORKWEAVE</div>
+        <div class="brand-tag">Process Intelligence</div>
+      </div>
+    </div>
+
+    <nav class="nav-list" aria-label="Main navigation">
+      @for (item of navItems(); track item.route) {
+        <a
+          class="nav-item"
+          [routerLink]="item.route"
+          routerLinkActive="active"
+          [routerLinkActiveOptions]="{ exact: item.exact }"
+          (click)="closeMobileNav()"
+        >
+          <span class="nav-icon">{{ item.icon }}</span>
+          <span>{{ item.label }}</span>
+        </a>
+      }
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="sidebar-meta">NEXFLOW + PULSE Platform</div>
+    </div>
+  </aside>
+
+  <div class="main-area">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button
+          type="button"
+          class="menu-btn"
+          aria-label="Toggle navigation"
+          (click)="toggleMobileNav()"
+        >
+          ☰
+        </button>
+        <div class="topbar-context">Enterprise Operations Console</div>
+      </div>
+
+      @if (user(); as currentUser) {
+        <div class="user-panel">
+          <div class="avatar">{{ userInitials() }}</div>
+          <div class="user-meta">
+            <div class="user-name">{{ currentUser.fullName }}</div>
+            <div class="user-sub">
+              <span>{{ currentUser.email }}</span>
+              @if (currentUser.department) {
+                <span>· {{ currentUser.department }}</span>
+              }
+            </div>
+          </div>
+          <app-status-badge [label]="currentUser.role" />
+          <button type="button" class="ww-btn ww-btn-secondary ww-btn-sm" (click)="logout()">
+            Sign out
+          </button>
+        </div>
+      }
+    </header>
+
+    <main class="content">
+      <router-outlet />
+    </main>
+  </div>
+</div>

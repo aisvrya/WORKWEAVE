@@ -1,0 +1,47 @@
+.filters-bar {
+  flex-wrap: wrap;
+}
+
+.filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex: 1;
+}
+
+.search-input {
+  max-width: 320px;
+}
+
+.status-select {
+  max-width: 210px;
+}
+
+.count-label {
+  font-size: 12px;
+  color: var(--ww-text-500);
+  font-weight: 600;
+}
+
+.wf-title {
+  font-weight: 600;
+  color: var(--ww-navy-900);
+}
+
+.wf-desc {
+  font-size: 12px;
+  color: var(--ww-text-500);
+  max-width: 340px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ver-meta {
+  font-size: 12px;
+  color: var(--ww-text-500);
+}
+
+.align-right {
+  text-align: right;
+}

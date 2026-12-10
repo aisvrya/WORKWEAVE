@@ -1,0 +1,83 @@
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: workweave-sqlserver
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Developer"
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD must be set in .env or environment}"
+      MSSQL_MEMORY_LIMIT_MB: "${MSSQL_MEMORY_LIMIT_MB:-2048}"
+    ports:
+      - "${MSSQL_PORT:-1433}:1433"
+    volumes:
+      - workweave_sqlserver_data_fresh:/var/opt/mssql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" >/dev/null 2>&1 || /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q \"SELECT 1\" >/dev/null 2>&1 || exit 1"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
+
+  backend:
+    build:
+      context: ./backend/WorkWeave.API
+      dockerfile: Dockerfile
+    container_name: workweave-backend
+    restart: unless-stopped
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    ports:
+      - "${BACKEND_PORT:-5124}:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Production}"
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=${MSSQL_DATABASE:-WorkWeaveDb};User Id=${MSSQL_USER:-sa};Password=${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD must be set in .env or environment};TrustServerCertificate=True;Encrypt=Optional;"
+      Jwt__Issuer: "${Jwt__Issuer:-WorkWeave.API}"
+      Jwt__Audience: "${Jwt__Audience:-WorkWeave.Client}"
+      Jwt__SigningKey: "${Jwt__SigningKey:?Jwt__SigningKey must be set in .env or environment}"
+      Jwt__AccessTokenExpirationMinutes: "${Jwt__AccessTokenExpirationMinutes:-60}"
+      SeedAdmin__Email: "${SeedAdmin__Email:-admin@workweave.local}"
+      SeedAdmin__Password: "${SeedAdmin__Password:-}"
+      SeedAdmin__FullName: "${SeedAdmin__FullName:-WorkWeave Administrator}"
+      SeedAdmin__Department: "${SeedAdmin__Department:-Platform Administration}"
+      Cors__AllowedOrigins__0: "http://localhost:${FRONTEND_PORT:-4200}"
+      WeaveAi__Provider: "${WeaveAi__Provider:-LocalHeuristic}"
+      WeaveAi__Model: "${WeaveAi__Model:-gemini-2.5-flash}"
+      WeaveAi__ApiKey: "${WeaveAi__ApiKey:-}"
+      WeaveAi__Endpoint: "${WeaveAi__Endpoint:-}"
+      WeaveAi__TimeoutSeconds: "${WeaveAi__TimeoutSeconds:-30}"
+      WeaveAi__AllowLocalFallback: "${WeaveAi__AllowLocalFallback:-false}"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: workweave-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-4200}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  workweave_sqlserver_data_fresh:
