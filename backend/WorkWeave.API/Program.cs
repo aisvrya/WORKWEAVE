@@ -37,7 +37,7 @@ var builderArgs = args
 
 var builder = WebApplication.CreateBuilder(builderArgs);
 
-builder.Services.AddControllers()
+builder.Services.AddControllersWithViews()
     .AddJsonOptions(options =>
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddProblemDetails();
@@ -182,6 +182,10 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+app.MapControllerRoute(
+    name: "mvc",
+    pattern: "mvc/{controller=Diagnostics}/{action=Index}/{id?}");
 
 app.MapHealthChecks("/health", new HealthCheckOptions
 {
