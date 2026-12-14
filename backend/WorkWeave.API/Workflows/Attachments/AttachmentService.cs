@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using WorkWeave.API.Data;
 using WorkWeave.API.Domain.Constants;
@@ -82,6 +84,8 @@ public sealed class AttachmentService(
     IOptions<AttachmentOptions> options,
     ILogger<AttachmentService> logger) : IAttachmentService
 {
+    private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> InstanceUploadLocks = new();
+
     public async Task<EngineServiceResult<AttachmentDto>> UploadAsync(
         string? rawFileName,
         string? contentType,
@@ -105,45 +109,16 @@ public sealed class AttachmentService(
         }
 
         var maxFiles = options.Value.MaxFilesPerRequest > 0 ? options.Value.MaxFilesPerRequest : 5;
-        WorkflowInstance? revisionInstance = null;
-        var attemptNumber = 1;
-
         if (workflowInstanceId.HasValue)
         {
-            revisionInstance = await dbContext.WorkflowInstances
-                .FirstOrDefaultAsync(i => i.Id == workflowInstanceId.Value, cancellationToken);
-            if (revisionInstance is null)
-            {
-                return EngineServiceResult<AttachmentDto>.Fail(EngineFailureReason.NotFound, "Workflow instance not found.");
-            }
-
-            if (revisionInstance.StartedByUserId != actorUserId)
-            {
-                return EngineServiceResult<AttachmentDto>.Fail(
-                    EngineFailureReason.Forbidden,
-                    "Only the employee who submitted this workflow instance can upload attachments during revision.");
-            }
-
-            if (revisionInstance.Status != WorkflowInstanceStatus.WaitingForRevision)
-            {
-                return EngineServiceResult<AttachmentDto>.Fail(
-                    EngineFailureReason.Conflict,
-                    $"Attachments cannot be added while workflow instance status is '{revisionInstance.Status}'.");
-            }
-
-            var existingCount = await dbContext.WorkflowAttachments
-                .CountAsync(a => a.WorkflowInstanceId == workflowInstanceId.Value && a.Status == AttachmentStatus.Attached && !a.IsDeleted, cancellationToken);
-            if (existingCount >= maxFiles)
-            {
-                return EngineServiceResult<AttachmentDto>.Fail(
-                    EngineFailureReason.ValidationError,
-                    $"Maximum of {maxFiles} active attachments per workflow request reached.");
-            }
-
-            var currentRevisionAttempt = await dbContext.StepExecutions
-                .Where(se => se.WorkflowInstanceId == workflowInstanceId.Value && se.Status == StepExecutionStatus.WaitingForRevision)
-                .MaxAsync(se => (int?)se.AttemptNumber, cancellationToken);
-            attemptNumber = (currentRevisionAttempt ?? 1) + 1;
+            return await UploadToRevisionInstanceAsync(
+                workflowInstanceId.Value,
+                normalizedFieldKey,
+                meta,
+                contentStream,
+                actorUserId,
+                maxFiles,
+                cancellationToken);
         }
 
         var storedKey = await storage.SaveAsync(contentStream, cancellationToken);
@@ -153,7 +128,7 @@ public sealed class AttachmentService(
         var entity = new WorkflowAttachment
         {
             Id = Guid.NewGuid(),
-            WorkflowInstanceId = workflowInstanceId,
+            WorkflowInstanceId = null,
             FieldKey = normalizedFieldKey,
             OriginalFileName = meta.SafeOriginalFileName,
             StoredFileName = storedKey,
@@ -162,41 +137,17 @@ public sealed class AttachmentService(
             SizeBytes = meta.SizeBytes,
             Sha256Hash = meta.Sha256Hash,
             UploadedByUserId = actorUserId,
-            RevisionAttemptNumber = attemptNumber,
-            Status = workflowInstanceId.HasValue ? AttachmentStatus.Attached : AttachmentStatus.Temporary,
+            RevisionAttemptNumber = 1,
+            Status = AttachmentStatus.Temporary,
             IsDeleted = false,
             CreatedAtUtc = now,
-            AttachedAtUtc = workflowInstanceId.HasValue ? now : null,
-            ExpiresAtUtc = workflowInstanceId.HasValue ? null : now.AddHours(tempHours)
+            AttachedAtUtc = null,
+            ExpiresAtUtc = now.AddHours(tempHours)
         };
 
         try
         {
             dbContext.WorkflowAttachments.Add(entity);
-
-            if (revisionInstance is not null)
-            {
-                dbContext.WorkflowEventLogs.Add(new WorkflowEventLog
-                {
-                    Id = Guid.NewGuid(),
-                    WorkflowInstanceId = revisionInstance.Id,
-                    WorkflowDefinitionId = revisionInstance.WorkflowDefinitionId,
-                    ActorUserId = actorUserId,
-                    EventType = WorkflowEventType.AttachmentAdded,
-                    Summary = $"Attachment '{entity.OriginalFileName}' added during revision (attempt {attemptNumber}).",
-                    DetailsJson = JsonSerializer.Serialize(new
-                    {
-                        attachmentId = entity.Id,
-                        fieldKey = entity.FieldKey,
-                        fileExtension = entity.FileExtension,
-                        sizeBytes = entity.SizeBytes,
-                        revisionAttemptNumber = attemptNumber
-                    }),
-                    OccurredAtUtc = now,
-                    RecordedAtUtc = now
-                });
-            }
-
             await dbContext.SaveChangesAsync(cancellationToken);
         }
         catch
@@ -212,6 +163,184 @@ public sealed class AttachmentService(
             .FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
 
         return EngineServiceResult<AttachmentDto>.Success(MapDto(entity, uploaderEmail));
+    }
+
+    private async Task<EngineServiceResult<AttachmentDto>> UploadToRevisionInstanceAsync(
+        Guid workflowInstanceId,
+        string normalizedFieldKey,
+        ValidatedAttachmentFile meta,
+        Stream contentStream,
+        Guid actorUserId,
+        int maxFiles,
+        CancellationToken cancellationToken)
+    {
+        SemaphoreSlim? instanceLock = null;
+        if (!dbContext.Database.IsSqlServer())
+        {
+            instanceLock = InstanceUploadLocks.GetOrAdd(workflowInstanceId, static _ => new SemaphoreSlim(1, 1));
+            await instanceLock.WaitAsync(cancellationToken);
+        }
+
+        string? storedKey = null;
+        var attempt = 0;
+        try
+        {
+            var strategy = dbContext.Database.CreateExecutionStrategy();
+            return await strategy.ExecuteAsync(async () =>
+            {
+                if (attempt++ > 0)
+                {
+                    if (!string.IsNullOrWhiteSpace(storedKey))
+                    {
+                        await storage.DeleteIfExistsAsync(storedKey, CancellationToken.None);
+                        storedKey = null;
+                    }
+
+                    dbContext.ChangeTracker.Clear();
+                }
+
+                IDbContextTransaction? tx = null;
+                if (dbContext.Database.IsRelational() && dbContext.Database.CurrentTransaction is null)
+                {
+                    tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+                }
+
+                await using (tx)
+                {
+                    if (dbContext.Database.IsSqlServer())
+                    {
+                        await dbContext.Database.ExecuteSqlRawAsync(
+                            "SELECT 1 FROM WorkflowInstances WITH (UPDLOCK, HOLDLOCK) WHERE Id = {0}",
+                            [workflowInstanceId],
+                            cancellationToken);
+                    }
+
+                    var revisionInstance = await dbContext.WorkflowInstances
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(i => i.Id == workflowInstanceId, cancellationToken);
+                    if (revisionInstance is null)
+                    {
+                        return EngineServiceResult<AttachmentDto>.Fail(EngineFailureReason.NotFound, "Workflow instance not found.");
+                    }
+
+                    if (revisionInstance.StartedByUserId != actorUserId)
+                    {
+                        return EngineServiceResult<AttachmentDto>.Fail(
+                            EngineFailureReason.Forbidden,
+                            "Only the employee who submitted this workflow instance can upload attachments during revision.");
+                    }
+
+                    if (revisionInstance.Status != WorkflowInstanceStatus.WaitingForRevision)
+                    {
+                        return EngineServiceResult<AttachmentDto>.Fail(
+                            EngineFailureReason.Conflict,
+                            $"Attachments cannot be added while workflow instance status is '{revisionInstance.Status}'.");
+                    }
+
+                    var existingCount = await dbContext.WorkflowAttachments
+                        .CountAsync(a => a.WorkflowInstanceId == workflowInstanceId && a.Status == AttachmentStatus.Attached && !a.IsDeleted, cancellationToken);
+                    if (existingCount >= maxFiles)
+                    {
+                        return EngineServiceResult<AttachmentDto>.Fail(
+                            EngineFailureReason.ValidationError,
+                            $"Maximum of {maxFiles} active attachments per workflow request reached.");
+                    }
+
+                    var currentRevisionAttempt = await dbContext.StepExecutions
+                        .Where(se => se.WorkflowInstanceId == workflowInstanceId && se.Status == StepExecutionStatus.WaitingForRevision)
+                        .MaxAsync(se => (int?)se.AttemptNumber, cancellationToken);
+                    var attemptNumber = (currentRevisionAttempt ?? 1) + 1;
+
+                    if (contentStream.CanSeek)
+                    {
+                        contentStream.Position = 0;
+                    }
+
+                    storedKey = await storage.SaveAsync(contentStream, cancellationToken);
+                    var now = DateTimeOffset.UtcNow;
+
+                    var entity = new WorkflowAttachment
+                    {
+                        Id = Guid.NewGuid(),
+                        WorkflowInstanceId = workflowInstanceId,
+                        FieldKey = normalizedFieldKey,
+                        OriginalFileName = meta.SafeOriginalFileName,
+                        StoredFileName = storedKey,
+                        ContentType = meta.CanonicalContentType,
+                        FileExtension = meta.Extension,
+                        SizeBytes = meta.SizeBytes,
+                        Sha256Hash = meta.Sha256Hash,
+                        UploadedByUserId = actorUserId,
+                        RevisionAttemptNumber = attemptNumber,
+                        Status = AttachmentStatus.Attached,
+                        IsDeleted = false,
+                        CreatedAtUtc = now,
+                        AttachedAtUtc = now,
+                        ExpiresAtUtc = null
+                    };
+
+                    dbContext.WorkflowAttachments.Add(entity);
+                    dbContext.WorkflowEventLogs.Add(new WorkflowEventLog
+                    {
+                        Id = Guid.NewGuid(),
+                        WorkflowInstanceId = revisionInstance.Id,
+                        WorkflowDefinitionId = revisionInstance.WorkflowDefinitionId,
+                        ActorUserId = actorUserId,
+                        EventType = WorkflowEventType.AttachmentAdded,
+                        Summary = $"Attachment '{entity.OriginalFileName}' added during revision (attempt {attemptNumber}).",
+                        DetailsJson = JsonSerializer.Serialize(new
+                        {
+                            attachmentId = entity.Id,
+                            fieldKey = entity.FieldKey,
+                            fileExtension = entity.FileExtension,
+                            sizeBytes = entity.SizeBytes,
+                            revisionAttemptNumber = attemptNumber
+                        }),
+                        OccurredAtUtc = now,
+                        RecordedAtUtc = now
+                    });
+
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                    if (tx is not null)
+                    {
+                        await tx.CommitAsync(cancellationToken);
+                    }
+
+                    var uploaderEmail = await dbContext.Users
+                        .AsNoTracking()
+                        .Where(u => u.Id == actorUserId)
+                        .Select(u => u.Email)
+                        .FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
+
+                    return EngineServiceResult<AttachmentDto>.Success(MapDto(entity, uploaderEmail));
+                }
+            });
+        }
+        catch (Exception ex) when (ConcurrencyConflictClassifier.IsWorkflowConcurrencyConflict(ex))
+        {
+            if (!string.IsNullOrWhiteSpace(storedKey))
+            {
+                await storage.DeleteIfExistsAsync(storedKey, CancellationToken.None);
+            }
+
+            logger.LogWarning(ex, "Concurrent attachment conflict on workflow instance {InstanceId}.", workflowInstanceId);
+            return EngineServiceResult<AttachmentDto>.Fail(
+                EngineFailureReason.Conflict,
+                "Concurrent attachment update detected. Refresh and inspect current attachments.");
+        }
+        catch
+        {
+            if (!string.IsNullOrWhiteSpace(storedKey))
+            {
+                await storage.DeleteIfExistsAsync(storedKey, CancellationToken.None);
+            }
+
+            throw;
+        }
+        finally
+        {
+            instanceLock?.Release();
+        }
     }
 
     public async Task<EngineServiceResult<IReadOnlyList<AttachmentDto>>> ListByInstanceAsync(
@@ -392,6 +521,14 @@ public sealed class AttachmentService(
 
         var uniqueIds = attachmentIds.Distinct().ToList();
         var maxFiles = options.Value.MaxFilesPerRequest > 0 ? options.Value.MaxFilesPerRequest : 5;
+
+        if (dbContext.Database.IsSqlServer() && dbContext.Database.CurrentTransaction is not null)
+        {
+            await dbContext.Database.ExecuteSqlRawAsync(
+                "SELECT 1 FROM WorkflowInstances WITH (UPDLOCK, HOLDLOCK) WHERE Id = {0}",
+                [instanceId],
+                cancellationToken);
+        }
 
         var instance = await dbContext.WorkflowInstances
             .AsNoTracking()

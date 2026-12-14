@@ -123,6 +123,12 @@ public sealed class NotificationOutboxHostedService(
                 if (hasConnectionString)
                 {
                     using var scope = scopeFactory.CreateScope();
+                    var notifier = scope.ServiceProvider.GetService<IWorkflowNotificationService>();
+                    if (notifier is not null)
+                    {
+                        await notifier.ReconcileRecentMissedNotificationsAsync(TimeSpan.FromMinutes(15), cancellationToken: stoppingToken);
+                    }
+
                     var dispatcher = scope.ServiceProvider.GetRequiredService<INotificationOutboxDispatcher>();
                     await dispatcher.DispatchPendingAsync(cancellationToken: stoppingToken);
                 }

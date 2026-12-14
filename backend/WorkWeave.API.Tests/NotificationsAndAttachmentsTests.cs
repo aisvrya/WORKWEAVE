@@ -401,4 +401,176 @@ public class NotificationsAndAttachmentsTests
 
         Assert.Empty(errors);
     }
+
+    [Fact]
+    public async Task AttachmentService_SixSimultaneousRevisionUploads_EnforcesFiveFileLimitAtomicallyWithoutOrphans()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"ww-conc-attach-{Guid.NewGuid():N}");
+        var dbPath = Path.Combine(Path.GetTempPath(), $"ww-conc-db-{Guid.NewGuid():N}.db");
+        Directory.CreateDirectory(tempRoot);
+
+        try
+        {
+            var connStr = $"Data Source={dbPath};Pooling=False;Default Timeout=10";
+            var dbOpts = new DbContextOptionsBuilder<WorkWeave.API.Data.WorkWeaveDbContext>()
+                .UseSqlite(connStr)
+                .Options;
+
+            Guid empId;
+            Guid instId;
+            await using (var seedDb = new TestSqliteWorkWeaveDbContext(dbOpts))
+            {
+                await seedDb.Database.EnsureCreatedAsync();
+                await seedDb.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;");
+                var empRole = new Role { Id = Guid.NewGuid(), Name = SystemRoles.Employee, Description = "Emp", IsSystemRole = true, CreatedAtUtc = DateTimeOffset.UtcNow };
+                seedDb.Roles.Add(empRole);
+                var emp = new User { Id = Guid.NewGuid(), RoleId = empRole.Id, Email = "conc.emp@w.local", FullName = "Conc Emp", PasswordHash = "H", IsActive = true, CreatedAtUtc = DateTimeOffset.UtcNow };
+                seedDb.Users.Add(emp);
+                empId = emp.Id;
+
+                var defId = Guid.NewGuid();
+                var verId = Guid.NewGuid();
+                var revStepId = Guid.NewGuid();
+                seedDb.WorkflowDefinitions.Add(new WorkflowDefinition { Id = defId, Code = "CONC_WF", Name = "Conc Flow", CreatedByUserId = empId, IsActive = true, CreatedAtUtc = DateTimeOffset.UtcNow });
+                seedDb.WorkflowVersions.Add(new WorkflowVersion
+                {
+                    Id = verId,
+                    WorkflowDefinitionId = defId,
+                    VersionNumber = 1,
+                    Status = WorkflowVersionStatus.Published,
+                    CreatedByUserId = empId,
+                    CreatedAtUtc = DateTimeOffset.UtcNow,
+                    Steps = [new WorkflowStep { Id = revStepId, WorkflowVersionId = verId, StepKey = "rev", Name = "Revise", StepType = WorkflowStepType.EmployeeRevision, SequenceOrder = 1 }]
+                });
+                var inst = new WorkflowInstance
+                {
+                    Id = Guid.NewGuid(),
+                    WorkflowDefinitionId = defId,
+                    WorkflowVersionId = verId,
+                    CurrentStepId = revStepId,
+                    Status = WorkflowInstanceStatus.WaitingForRevision,
+                    StartedByUserId = empId,
+                    CreatedAtUtc = DateTimeOffset.UtcNow,
+                    LastUpdatedAtUtc = DateTimeOffset.UtcNow
+                };
+                seedDb.WorkflowInstances.Add(inst);
+                seedDb.StepExecutions.Add(new StepExecution
+                {
+                    Id = Guid.NewGuid(),
+                    WorkflowInstanceId = inst.Id,
+                    WorkflowStepId = revStepId,
+                    AttemptNumber = 1,
+                    Status = StepExecutionStatus.WaitingForRevision,
+                    StartedAtUtc = DateTimeOffset.UtcNow
+                });
+                await seedDb.SaveChangesAsync();
+                instId = inst.Id;
+            }
+
+            var attOpts = Options.Create(new AttachmentOptions { StorageRootPath = tempRoot, MaxFilesPerRequest = 5, MaxFileSizeBytes = 1024 * 1024 });
+            var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            var tasks = Enumerable.Range(1, 6).Select(async idx =>
+            {
+                await gate.Task;
+                await using var scopedDb = new TestSqliteWorkWeaveDbContext(dbOpts);
+                var storage = new LocalFileStorageService(attOpts);
+                var svc = new AttachmentService(scopedDb, storage, new AttachmentValidator(attOpts), attOpts, NullLogger<AttachmentService>.Instance);
+                await using var pdf = CreatePdfStream();
+                return await svc.UploadAsync($"parallel-{idx}.pdf", "application/pdf", pdf, instId, "receipts", empId, SystemRoles.Employee);
+            }).ToArray();
+
+            gate.SetResult();
+            var results = await Task.WhenAll(tasks);
+
+            Assert.Equal(5, results.Count(r => r.Succeeded));
+            var failed = results.Single(r => !r.Succeeded);
+            Assert.True(failed.FailureReason is EngineFailureReason.ValidationError or EngineFailureReason.Conflict);
+
+            await using var verifyDb = new TestSqliteWorkWeaveDbContext(dbOpts);
+            var activeCount = await verifyDb.WorkflowAttachments.CountAsync(a => a.WorkflowInstanceId == instId && a.Status == AttachmentStatus.Attached && !a.IsDeleted);
+            var auditCount = await verifyDb.WorkflowEventLogs.CountAsync(e => e.WorkflowInstanceId == instId && e.EventType == WorkflowEventType.AttachmentAdded);
+            Assert.Equal(5, activeCount);
+            Assert.Equal(5, auditCount);
+
+            var storedFiles = Directory.GetFiles(tempRoot, "*.bin", SearchOption.AllDirectories);
+            Assert.Equal(5, storedFiles.Length);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+            if (File.Exists(dbPath)) File.Delete(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task WorkflowNotificationService_ReconcileRecentMissedNotificationsAsync_RecoversMissedOutboxWithoutDuplicates()
+    {
+        await using var testDb = await SqliteTestDatabase.CreateAsync();
+        var empRole = await testDb.DbContext.Roles.FirstAsync(r => r.Name == SystemRoles.Employee);
+        var appRole = await testDb.DbContext.Roles.FirstAsync(r => r.Name == SystemRoles.Approver);
+        var emp = new User { Id = Guid.NewGuid(), RoleId = empRole.Id, Email = "rec.emp@w.local", FullName = "Rec Emp", PasswordHash = "H", IsActive = true, CreatedAtUtc = DateTimeOffset.UtcNow };
+        var app = new User { Id = Guid.NewGuid(), RoleId = appRole.Id, Email = "rec.app@w.local", FullName = "Rec App", PasswordHash = "H", IsActive = true, CreatedAtUtc = DateTimeOffset.UtcNow };
+        testDb.DbContext.Users.AddRange(emp, app);
+
+        var defId = Guid.NewGuid();
+        var verId = Guid.NewGuid();
+        var endStepId = Guid.NewGuid();
+        testDb.DbContext.WorkflowDefinitions.Add(new WorkflowDefinition { Id = defId, Code = "REC_WF", Name = "Recover Flow", CreatedByUserId = emp.Id, IsActive = true, CreatedAtUtc = DateTimeOffset.UtcNow });
+        testDb.DbContext.WorkflowVersions.Add(new WorkflowVersion
+        {
+            Id = verId,
+            WorkflowDefinitionId = defId,
+            VersionNumber = 1,
+            Status = WorkflowVersionStatus.Published,
+            CreatedByUserId = emp.Id,
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            Steps = [new WorkflowStep { Id = endStepId, WorkflowVersionId = verId, StepKey = "end", Name = "Done", StepType = WorkflowStepType.End, SequenceOrder = 1 }]
+        });
+
+        var now = DateTimeOffset.UtcNow;
+        var inst = new WorkflowInstance
+        {
+            Id = Guid.NewGuid(),
+            WorkflowDefinitionId = defId,
+            WorkflowVersionId = verId,
+            CurrentStepId = endStepId,
+            Status = WorkflowInstanceStatus.Completed,
+            StartedByUserId = emp.Id,
+            CreatedAtUtc = now.AddMinutes(-2),
+            CompletedAtUtc = now.AddMinutes(-1),
+            LastUpdatedAtUtc = now.AddMinutes(-1)
+        };
+        var exec = new StepExecution { Id = Guid.NewGuid(), WorkflowInstanceId = inst.Id, WorkflowStepId = endStepId, AttemptNumber = 1, Status = StepExecutionStatus.TimedOut, IsSlaBreached = true, StartedAtUtc = now.AddMinutes(-2) };
+        var breachedTask = new HumanTask
+        {
+            Id = Guid.NewGuid(),
+            WorkflowInstanceId = inst.Id,
+            StepExecutionId = exec.Id,
+            Title = "Breached Review",
+            Status = HumanTaskStatus.Expired,
+            AssignedRoleId = appRole.Id,
+            DueAtUtc = now.AddMinutes(-2),
+            CompletedAtUtc = now.AddMinutes(-1),
+            CreatedAtUtc = now.AddMinutes(-5)
+        };
+
+        testDb.DbContext.WorkflowInstances.Add(inst);
+        testDb.DbContext.StepExecutions.Add(exec);
+        testDb.DbContext.HumanTasks.Add(breachedTask);
+        await testDb.DbContext.SaveChangesAsync();
+
+        var notifOpts = Options.Create(new NotificationOptions { Enabled = true, SmtpHost = "localhost", SmtpPort = 1025 });
+        var svc = new WorkflowNotificationService(testDb.DbContext, new EmailTemplateRenderer(), notifOpts, NullLogger<WorkflowNotificationService>.Instance);
+
+        var firstRecovered = await svc.ReconcileRecentMissedNotificationsAsync(TimeSpan.FromMinutes(15), now);
+        var secondRecovered = await svc.ReconcileRecentMissedNotificationsAsync(TimeSpan.FromMinutes(15), now);
+
+        Assert.True(firstRecovered >= 2);
+        Assert.Equal(0, secondRecovered);
+        var outbox = await svc.GetOutboxAsync();
+        Assert.Contains(outbox, m => m.NotificationType == NotificationType.WorkflowCompleted && m.WorkflowInstanceId == inst.Id);
+        Assert.Contains(outbox, m => m.NotificationType == NotificationType.SlaBreachedTimeout && m.HumanTaskId == breachedTask.Id);
+    }
 }

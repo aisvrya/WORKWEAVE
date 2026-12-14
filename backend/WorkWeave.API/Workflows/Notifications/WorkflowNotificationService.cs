@@ -33,6 +33,7 @@ public interface IWorkflowNotificationService
     Task TryEnqueueSlaBreachedAsync(Guid taskId, bool timedOut, CancellationToken cancellationToken = default);
     Task<int> EnqueueUpcomingSlaWarningsAsync(DateTimeOffset asOfUtc, CancellationToken cancellationToken = default);
     Task TryEnqueuePostExecutionNotificationsAsync(Guid instanceId, CancellationToken cancellationToken = default);
+    Task<int> ReconcileRecentMissedNotificationsAsync(TimeSpan lookback, DateTimeOffset? asOfUtc = null, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<NotificationOutboxDto>> GetOutboxAsync(int limit = 100, CancellationToken cancellationToken = default);
 }
 
@@ -427,6 +428,74 @@ public sealed class WorkflowNotificationService(
                     break;
             }
         }, "post-execution", instanceId, cancellationToken);
+    }
+
+    public async Task<int> ReconcileRecentMissedNotificationsAsync(
+        TimeSpan lookback,
+        DateTimeOffset? asOfUtc = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!options.Value.Enabled)
+        {
+            return 0;
+        }
+
+        var now = asOfUtc ?? DateTimeOffset.UtcNow;
+        var cutoff = now - (lookback > TimeSpan.Zero ? lookback : TimeSpan.FromMinutes(15));
+        var beforeCount = await dbContext.NotificationOutboxMessages.CountAsync(cancellationToken);
+
+        try
+        {
+            var candidateInstanceIds = await dbContext.WorkflowInstances
+                .AsNoTracking()
+                .Where(i => i.LastUpdatedAtUtc >= cutoff
+                            && ((i.Status == WorkflowInstanceStatus.Completed
+                                 && !dbContext.NotificationOutboxMessages.Any(m =>
+                                     m.WorkflowInstanceId == i.Id && m.NotificationType == NotificationType.WorkflowCompleted))
+                                || (i.Status == WorkflowInstanceStatus.Rejected
+                                    && !dbContext.NotificationOutboxMessages.Any(m =>
+                                        m.WorkflowInstanceId == i.Id && m.NotificationType == NotificationType.WorkflowRejected))
+                                || (i.Status == WorkflowInstanceStatus.WaitingForApproval
+                                    && i.HumanTasks.Any(t =>
+                                        t.Status == HumanTaskStatus.Pending
+                                        && !dbContext.NotificationOutboxMessages.Any(m =>
+                                            m.HumanTaskId == t.Id && m.NotificationType == NotificationType.HumanTaskAssigned)))
+                                || (i.Status == WorkflowInstanceStatus.WaitingForRevision
+                                    && !dbContext.NotificationOutboxMessages.Any(m =>
+                                        m.WorkflowInstanceId == i.Id && m.NotificationType == NotificationType.RevisionRequested))))
+                .OrderByDescending(i => i.LastUpdatedAtUtc)
+                .Take(25)
+                .Select(i => i.Id)
+                .ToListAsync(cancellationToken);
+
+            foreach (var instanceId in candidateInstanceIds)
+            {
+                await TryEnqueuePostExecutionNotificationsAsync(instanceId, cancellationToken);
+            }
+
+            var missedBreachedTasks = await dbContext.HumanTasks
+                .AsNoTracking()
+                .Where(t => (t.StepExecution.IsSlaBreached || t.Status == HumanTaskStatus.Expired)
+                            && t.WorkflowInstance.LastUpdatedAtUtc >= cutoff
+                            && !dbContext.NotificationOutboxMessages.Any(m =>
+                                m.HumanTaskId == t.Id && m.NotificationType == NotificationType.SlaBreachedTimeout))
+                .OrderByDescending(t => t.DueAtUtc)
+                .Take(25)
+                .Select(t => new { t.Id, TimedOut = t.Status == HumanTaskStatus.Expired })
+                .ToListAsync(cancellationToken);
+
+            foreach (var breached in missedBreachedTasks)
+            {
+                await TryEnqueueSlaBreachedAsync(breached.Id, breached.TimedOut, cancellationToken);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Failed during notification outbox reconciliation sweep.");
+        }
+
+        var afterCount = await dbContext.NotificationOutboxMessages.CountAsync(cancellationToken);
+        return Math.Max(0, afterCount - beforeCount);
     }
 
     public async Task<IReadOnlyList<NotificationOutboxDto>> GetOutboxAsync(
