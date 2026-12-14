@@ -2,6 +2,7 @@ using System.Text.Json;
 using WorkWeave.API.Domain.Entities;
 using WorkWeave.API.Domain.Enums;
 using WorkWeave.API.Workflows.Engine;
+using WorkWeave.API.Workflows.Notifications;
 
 namespace WorkWeave.API.Workflows.Sla;
 
@@ -9,13 +10,19 @@ public class SlaMonitorService(
     IWorkflowExecutionStore store,
     ITransitionResolver transitionResolver,
     IWorkflowEngineService engineService,
-    ILogger<SlaMonitorService> logger) : ISlaMonitorService
+    ILogger<SlaMonitorService> logger,
+    IWorkflowNotificationService? notificationService = null) : ISlaMonitorService
 {
     public async Task<int> ProcessOverdueTasksAsync(
         DateTimeOffset? asOfUtc = null,
         CancellationToken cancellationToken = default)
     {
         var now = asOfUtc ?? DateTimeOffset.UtcNow;
+        if (notificationService is not null)
+        {
+            await notificationService.EnqueueUpcomingSlaWarningsAsync(now, cancellationToken);
+        }
+
         var overdueTaskIds = await store.GetOverdueTaskIdsAsync(now, cancellationToken);
         var processedCount = 0;
 
@@ -49,6 +56,8 @@ public class SlaMonitorService(
         CancellationToken cancellationToken)
     {
         var processed = false;
+        Guid? processedInstanceId = null;
+        var timedOut = false;
 
         try
         {
@@ -107,6 +116,7 @@ public class SlaMonitorService(
 
             if (timeoutTransition is not null)
             {
+                timedOut = true;
                 task.Status = HumanTaskStatus.Expired;
                 task.CompletedAtUtc = now;
                 task.DecisionComment = "Task expired due to SLA timeout.";
@@ -132,6 +142,7 @@ public class SlaMonitorService(
             }
 
             await store.SaveChangesAsync(ct);
+            processedInstanceId = instance.Id;
             processed = true;
 
                 logger.LogWarning(
@@ -143,6 +154,15 @@ public class SlaMonitorService(
         {
             logger.LogInformation(ex, "SLA processing skipped for task {TaskId} because it was updated concurrently.", taskId);
             return false;
+        }
+
+        if (processed && notificationService is not null)
+        {
+            await notificationService.TryEnqueueSlaBreachedAsync(taskId, timedOut, cancellationToken);
+            if (timedOut && processedInstanceId.HasValue)
+            {
+                await notificationService.TryEnqueuePostExecutionNotificationsAsync(processedInstanceId.Value, cancellationToken);
+            }
         }
 
         return processed;

@@ -114,6 +114,9 @@ public static class FormPayloadValidator
                     case "select":
                         ValidateStringField(element, label, field.Key, validation, field.Options, errors);
                         break;
+                    case "file":
+                        ValidateFileField(element, label, field, validation, errors);
+                        break;
                     default:
                         ValidateStringField(element, label, field.Key, validation, null, errors);
                         break;
@@ -270,6 +273,59 @@ public static class FormPayloadValidator
         }
     }
 
+    private static void ValidateFileField(
+        JsonElement element,
+        string label,
+        GeneratedFormFieldDto field,
+        GeneratedFormValidationDto validation,
+        List<string> errors)
+    {
+        var ids = new List<Guid>();
+        if (element.ValueKind == JsonValueKind.String)
+        {
+            if (!Guid.TryParse(element.GetString(), out var singleId))
+            {
+                errors.Add($"Field '{label}' ({field.Key}) must contain a valid attachment identifier.");
+                return;
+            }
+            ids.Add(singleId);
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String || !Guid.TryParse(item.GetString(), out var itemId))
+                {
+                    errors.Add($"Field '{label}' ({field.Key}) contains an invalid attachment identifier.");
+                    return;
+                }
+                ids.Add(itemId);
+            }
+        }
+        else
+        {
+            errors.Add($"Field '{label}' ({field.Key}) must be an attachment ID or array of attachment IDs.");
+            return;
+        }
+
+        if (validation.Required && ids.Count == 0)
+        {
+            errors.Add($"Field '{label}' ({field.Key}) requires at least one attachment.");
+            return;
+        }
+
+        if (field.AllowMultiple == false && ids.Count > 1)
+        {
+            errors.Add($"Field '{label}' ({field.Key}) allows only a single attachment.");
+        }
+
+        var maxFiles = field.MaxFiles ?? 5;
+        if (maxFiles > 0 && ids.Count > maxFiles)
+        {
+            errors.Add($"Field '{label}' ({field.Key}) supports at most {maxFiles} attachments.");
+        }
+    }
+
     private static bool TryGetNestedElement(JsonElement root, string path, out JsonElement value)
     {
         var current = root;
@@ -356,6 +412,60 @@ public static class FormPayloadValidator
         if (!string.IsNullOrEmpty(prefix))
         {
             map[prefix] = element.GetRawText();
+        }
+    }
+
+    public static IReadOnlyList<Guid> ExtractFileAttachmentIds(
+        string? payloadJson,
+        IReadOnlyList<GeneratedFormFieldDto> formFields)
+    {
+        var fileKeys = formFields
+            .Where(f => string.Equals(f.Type?.Trim(), "file", StringComparison.OrdinalIgnoreCase))
+            .Select(f => f.Key)
+            .ToList();
+
+        if (fileKeys.Count == 0 || string.IsNullOrWhiteSpace(payloadJson))
+        {
+            return [];
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(payloadJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return [];
+            }
+
+            var ids = new HashSet<Guid>();
+            foreach (var key in fileKeys)
+            {
+                if (!TryGetNestedElement(doc.RootElement, key, out var element))
+                {
+                    continue;
+                }
+
+                if (element.ValueKind == JsonValueKind.String && Guid.TryParse(element.GetString(), out var singleId))
+                {
+                    ids.Add(singleId);
+                }
+                else if (element.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in element.EnumerateArray())
+                    {
+                        if (item.ValueKind == JsonValueKind.String && Guid.TryParse(item.GetString(), out var id))
+                        {
+                            ids.Add(id);
+                        }
+                    }
+                }
+            }
+
+            return ids.ToList();
+        }
+        catch (JsonException)
+        {
+            return [];
         }
     }
 }

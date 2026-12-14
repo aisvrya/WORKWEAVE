@@ -21,6 +21,8 @@ public class WorkWeaveDbContext : DbContext
     public DbSet<HumanTask> HumanTasks => Set<HumanTask>();
     public DbSet<WorkflowEventLog> WorkflowEventLogs => Set<WorkflowEventLog>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<NotificationOutboxMessage> NotificationOutboxMessages => Set<NotificationOutboxMessage>();
+    public DbSet<WorkflowAttachment> WorkflowAttachments => Set<WorkflowAttachment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

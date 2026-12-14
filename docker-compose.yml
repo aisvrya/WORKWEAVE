@@ -55,6 +55,21 @@ services:
       WeaveAi__Endpoint: "${WeaveAi__Endpoint:-}"
       WeaveAi__TimeoutSeconds: "${WeaveAi__TimeoutSeconds:-30}"
       WeaveAi__AllowLocalFallback: "${WeaveAi__AllowLocalFallback:-false}"
+      Notifications__Enabled: "${Notifications__Enabled:-false}"
+      Notifications__SmtpHost: "${Notifications__SmtpHost:-mailpit}"
+      Notifications__SmtpPort: "${Notifications__SmtpPort:-1025}"
+      Notifications__UseSsl: "${Notifications__UseSsl:-false}"
+      Notifications__UseStartTls: "${Notifications__UseStartTls:-false}"
+      Notifications__Username: "${Notifications__Username:-}"
+      Notifications__Password: "${Notifications__Password:-}"
+      Notifications__SenderEmail: "${Notifications__SenderEmail:-no-reply@workweave.local}"
+      Notifications__SenderName: "${Notifications__SenderName:-WORKWEAVE Workflow Platform}"
+      Notifications__UpcomingSlaWarningMinutes: "${Notifications__UpcomingSlaWarningMinutes:-60}"
+      Attachments__StorageRootPath: "/app/storage/attachments"
+      Attachments__MaxFileSizeBytes: "${Attachments__MaxFileSizeBytes:-10485760}"
+      Attachments__MaxFilesPerRequest: "${Attachments__MaxFilesPerRequest:-5}"
+    volumes:
+      - workweave_attachments_data:/app/storage/attachments
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
       interval: 10s
@@ -80,5 +95,15 @@ services:
       retries: 5
       start_period: 10s
 
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: workweave-mailpit
+    profiles: ["email-test"]
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+
 volumes:
   workweave_sqlserver_data_fresh:
+  workweave_attachments_data:

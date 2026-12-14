@@ -31,6 +31,7 @@ export interface StartWorkflowInstanceRequest {
   priority: WorkflowPriority;
   inputPayload?: unknown;
   inputPayloadJson?: string | null;
+  attachmentIds?: string[] | null;
 }
 
 export interface WorkflowInstanceSummary {
@@ -118,4 +119,5 @@ export interface ReviseWorkflowInstanceRequest {
   inputPayload?: unknown;
   inputPayloadJson?: string | null;
   revisionComment?: string | null;
+  attachmentIds?: string[] | null;
 }

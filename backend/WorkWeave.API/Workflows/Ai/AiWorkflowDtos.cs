@@ -34,7 +34,11 @@ public record GeneratedFormFieldDto(
     IReadOnlyList<string>? Options = null,
     [property: JsonConverter(typeof(LenientOptionalStringJsonConverter))]
     string? DefaultValue = null,
-    string? Description = null
+    string? Description = null,
+    bool? AllowMultiple = null,
+    IReadOnlyList<string>? AllowedExtensions = null,
+    long? MaxFileSizeBytes = null,
+    int? MaxFiles = null
 );
 
 public sealed class LenientOptionalStringJsonConverter : JsonConverter<string?>

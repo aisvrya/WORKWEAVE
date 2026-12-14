@@ -1,6 +1,6 @@
 import { CreateWorkflowRequest } from './workflow.models';
 
-export type AiFieldType = 'string' | 'number' | 'boolean' | 'date' | 'select';
+export type AiFieldType = 'string' | 'number' | 'boolean' | 'date' | 'select' | 'file';
 
 export type AiGenerationMode = 'GenerativeAi' | 'RuleBasedFallback';
 
@@ -28,6 +28,10 @@ export interface GeneratedFormField {
   options?: string[] | null;
   defaultValue?: string | null;
   description?: string | null;
+  allowMultiple?: boolean | null;
+  allowedExtensions?: string[] | null;
+  maxFileSizeBytes?: number | null;
+  maxFiles?: number | null;
 }
 
 export interface GraphValidationResult {

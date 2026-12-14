@@ -92,5 +92,33 @@ public enum WorkflowEventType
     InstanceFailed = 16,
     RevisionRequested = 17,
     RevisionSubmitted = 18,
-    WorkflowResumed = 19
+    WorkflowResumed = 19,
+    AttachmentAdded = 20,
+    AttachmentRemoved = 21
+}
+
+public enum NotificationType
+{
+    HumanTaskAssigned = 0,
+    WorkflowCompleted = 1,
+    WorkflowRejected = 2,
+    RevisionRequested = 3,
+    SlaUpcomingWarning = 4,
+    SlaBreachedTimeout = 5,
+    WorkflowNotificationStep = 6
+}
+
+public enum NotificationDeliveryStatus
+{
+    Pending = 0,
+    Sent = 1,
+    Failed = 2
+}
+
+public enum AttachmentStatus
+{
+    Temporary = 0,
+    Attached = 1,
+    Superseded = 2,
+    Deleted = 3
 }

@@ -3,13 +3,15 @@ using WorkWeave.API.Domain.Constants;
 using WorkWeave.API.Domain.Entities;
 using WorkWeave.API.Domain.Enums;
 using WorkWeave.API.Workflows.Models;
+using WorkWeave.API.Workflows.Notifications;
 
 namespace WorkWeave.API.Workflows.Engine;
 
 public class HumanTaskService(
     IWorkflowExecutionStore store,
     IWorkflowEngineService engineService,
-    ILogger<HumanTaskService> logger) : IHumanTaskService
+    ILogger<HumanTaskService> logger,
+    IWorkflowNotificationService? notificationService = null) : IHumanTaskService
 {
     public async Task<IReadOnlyList<HumanTaskDto>> GetAccessibleTasksAsync(
         Guid actorUserId,
@@ -122,6 +124,7 @@ public class HumanTaskService(
     {
         var actorRoleId = await store.GetUserRoleIdAsync(actorUserId, cancellationToken);
         EngineServiceResult<TaskActionResponseDto>? result = null;
+        Guid? finalizedInstanceId = null;
 
         try
         {
@@ -241,6 +244,7 @@ public class HumanTaskService(
                 comment);
 
             await store.SaveChangesAsync(ct);
+            finalizedInstanceId = task.WorkflowInstanceId;
 
             var nextStepKey = task.WorkflowInstance.CurrentStepId.HasValue
                 ? task.WorkflowInstance.WorkflowVersion.Steps
@@ -265,6 +269,11 @@ public class HumanTaskService(
             return EngineServiceResult<TaskActionResponseDto>.Fail(
                 EngineFailureReason.Conflict,
                 "This task or workflow instance was modified concurrently. Refresh and inspect the current task status.");
+        }
+
+        if (result?.Succeeded == true && finalizedInstanceId.HasValue && notificationService is not null)
+        {
+            await notificationService.TryEnqueuePostExecutionNotificationsAsync(finalizedInstanceId.Value, cancellationToken);
         }
 
         return result!;

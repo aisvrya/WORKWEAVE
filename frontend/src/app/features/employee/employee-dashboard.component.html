@@ -113,8 +113,11 @@
                       <option value="boolean">Boolean</option>
                       <option value="date">Date</option>
                       <option value="select">Select</option>
+                      <option value="file">File</option>
                     </select>
-                    @if (fieldGroup.controls['type'].value === 'boolean') {
+                    @if (fieldGroup.controls['type'].value === 'file') {
+                      <span class="ww-input" style="background:#f8fafc;color:#475569;">Uploaded via Request Attachments below</span>
+                    } @else if (fieldGroup.controls['type'].value === 'boolean') {
                       <select class="ww-select" formControlName="value">
                         <option value="false">false</option>
                         <option value="true">true</option>
@@ -163,6 +166,12 @@
               }
             </div>
           }
+
+          <app-attachment-panel
+            title="Request Attachments"
+            [(items)]="stagedSubmitAttachments"
+            [readonly]="false"
+          />
 
           <div class="submit-footer">
             <button type="submit" class="ww-btn ww-btn-primary" [disabled]="submitting()">
@@ -379,6 +388,8 @@
                         <option [value]="opt">{{ opt }}</option>
                       }
                     </select>
+                  } @else if (fieldGroup.controls['type'].value === 'file') {
+                    <span class="ww-input" style="background:#f8fafc;color:#475569;">Managed via Revision Attachments below</span>
                   } @else if (fieldGroup.controls['type'].value === 'date') {
                     <input type="date" class="ww-input" formControlName="value" />
                   } @else {
@@ -422,6 +433,13 @@
             }
           </div>
 
+          <app-attachment-panel
+            title="Revision Attachments"
+            [instanceId]="ctx.instanceId"
+            [(items)]="revisionAttachments"
+            [readonly]="false"
+          />
+
           <label class="ww-label">
             Revision Summary Comment (optional)
             <textarea
@@ -431,6 +449,12 @@
               placeholder="Explain what was updated for the approver..."
             ></textarea>
           </label>
+
+          <app-attachment-panel
+            title="Request Attachments"
+            [(items)]="stagedSubmitAttachments"
+            [readonly]="false"
+          />
 
           <div class="submit-footer">
             <button type="button" class="ww-btn ww-btn-secondary" (click)="closeRevision()">

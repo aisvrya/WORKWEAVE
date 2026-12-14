@@ -18,6 +18,10 @@ RUN apt-get update \
 
 COPY --from=build /app/publish ./
 
+# Pre-create non-root attachment storage directory before volume mount initialization
+RUN mkdir -p /app/storage/attachments \
+    && chown -R $APP_UID:$APP_UID /app/storage
+
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
 

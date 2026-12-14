@@ -163,4 +163,105 @@ describe('ApproverDashboardComponent', () => {
 
     expect(component.successMessage()).toContain('approved');
   });
+
+  it('supports task queue filters, inspects instance with attachments, rejects tasks, and blocks claimed-by-other actions', () => {
+    const fixture = TestBed.createComponent(ApproverDashboardComponent);
+    fixture.detectChanges();
+
+    const overduePast = new Date(Date.now() - 3600_000).toISOString();
+    const otherTask: HumanTaskDto = {
+      ...mockTask,
+      id: 'task-2',
+      status: 'Claimed',
+      assignedToUserId: 'approver-2',
+      assignedToEmail: 'other@workweave.local',
+      dueAtUtc: overduePast
+    };
+    const myClaimed: HumanTaskDto = {
+      ...mockTask,
+      id: 'task-3',
+      status: 'Claimed',
+      assignedToUserId: 'approver-1',
+      assignedToEmail: 'approver@workweave.local'
+    };
+
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/tasks`).flush([mockTask, otherTask, myClaimed]);
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance;
+    comp.activeFilter.set('Pending');
+    expect(comp.filteredTasks().map((t) => t.id)).toEqual(['task-1']);
+    comp.activeFilter.set('Mine');
+    expect(comp.filteredTasks().map((t) => t.id)).toEqual(['task-3']);
+    comp.activeFilter.set('Overdue');
+    expect(comp.filteredTasks().map((t) => t.id)).toEqual(['task-2']);
+    comp.activeFilter.set('All');
+
+    // Inspect claimed-by-other task -> canActOnSelected false
+    comp.inspectTask(otherTask);
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/instances/inst-1`).flush({
+      id: 'inst-1',
+      workflowDefinitionId: 'wf-1',
+      workflowCode: 'EXPENSE',
+      workflowName: 'Expense Approval',
+      workflowVersionId: 'ver-1',
+      versionNumber: 1,
+      currentStepId: 's-2',
+      currentStepKey: 'manager_approval',
+      currentStepName: 'Manager Approval',
+      correlationKey: null,
+      status: 'WaitingForApproval',
+      priority: 'Normal',
+      startedByUserId: 'emp-1',
+      outcomeReason: null,
+      createdAtUtc: '2026-12-09T00:00:00Z',
+      startedAtUtc: '2026-12-09T00:00:00Z',
+      dueAtUtc: null,
+      completedAtUtc: null,
+      lastUpdatedAtUtc: '2026-12-09T00:01:00Z',
+      inputPayloadJson: null,
+      stepExecutions: [],
+      eventLogs: []
+    });
+    fixture.detectChanges();
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/attachments/instances/inst-1`).flush([]);
+    expect(comp.canActOnSelected()).toBe(false);
+
+    // Reject own claimed task cleanly
+    comp.selectedTask.set(myClaimed);
+    comp.decisionForm.controls.comment.setValue('Insufficient documentation');
+    comp.submitDecision(false);
+    const rejReq = httpMock.expectOne(`${environment.apiBaseUrl}/api/tasks/task-3/reject`);
+    rejReq.flush({
+      task: { ...myClaimed, status: 'Rejected' },
+      instanceStatus: 'WaitingForRevision',
+      nextStepKey: 'rev'
+    });
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/tasks`).flush([]);
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/instances/inst-1`).flush({
+      id: 'inst-1',
+      workflowDefinitionId: 'wf-1',
+      workflowCode: 'EXPENSE',
+      workflowName: 'Expense Approval',
+      workflowVersionId: 'ver-1',
+      versionNumber: 1,
+      currentStepId: 's-3',
+      currentStepKey: 'rev',
+      currentStepName: 'Revise',
+      correlationKey: null,
+      status: 'WaitingForRevision',
+      priority: 'Normal',
+      startedByUserId: 'emp-1',
+      outcomeReason: 'Insufficient documentation',
+      createdAtUtc: '2026-12-09T00:00:00Z',
+      startedAtUtc: '2026-12-09T00:00:00Z',
+      dueAtUtc: null,
+      completedAtUtc: null,
+      lastUpdatedAtUtc: '2026-12-09T00:02:00Z',
+      inputPayloadJson: null,
+      stepExecutions: [],
+      eventLogs: []
+    });
+    expect(comp.successMessage()).toContain('rejected');
+  });
 });

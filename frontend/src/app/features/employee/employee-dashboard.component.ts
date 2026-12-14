@@ -3,6 +3,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { finalize, forkJoin } from 'rxjs';
 import { AiFieldType, GeneratedFormField } from '../../core/models/ai-workflow.models';
+import { AttachmentDto } from '../../core/models/attachment.models';
 import {
   RevisionContext,
   WorkflowInstanceDetail,
@@ -15,6 +16,7 @@ import { WorkflowDefinitionDetail, WorkflowDefinitionSummary } from '../../core/
 import { parseApiError } from '../../core/services/api-error.util';
 import { InstancesApiService } from '../../core/services/instances-api.service';
 import { WorkflowsApiService } from '../../core/services/workflows-api.service';
+import { AttachmentPanelComponent } from '../../shared/components/attachment-panel/attachment-panel.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../shared/components/error-banner/error-banner.component';
 import { InstanceDetailPanelComponent } from '../../shared/components/instance-detail-panel/instance-detail-panel.component';
@@ -30,6 +32,7 @@ type DynamicFieldType = AiFieldType;
   imports: [
     DatePipe,
     ReactiveFormsModule,
+    AttachmentPanelComponent,
     StatCardComponent,
     StatusBadgeComponent,
     LoadingStateComponent,
@@ -79,6 +82,8 @@ export class EmployeeDashboardComponent implements OnInit {
   readonly selectedWorkflowDetail = signal<WorkflowDefinitionDetail | null>(null);
   readonly selectedInstanceDetail = signal<WorkflowInstanceDetail | null>(null);
   readonly activeRevisionContext = signal<RevisionContext | null>(null);
+  readonly stagedSubmitAttachments = signal<AttachmentDto[]>([]);
+  readonly revisionAttachments = signal<AttachmentDto[]>([]);
 
   readonly statusFilter = signal<'All' | WorkflowInstanceStatus>('All');
   readonly searchTerm = signal('');
@@ -179,8 +184,11 @@ export class EmployeeDashboardComponent implements OnInit {
     if (!workflowId) {
       this.selectedWorkflowDetail.set(null);
       this.dynamicFields.clear();
+      this.stagedSubmitAttachments.set([]);
       return;
     }
+
+    this.stagedSubmitAttachments.set([]);
 
     this.loadingSelectedWorkflow.set(true);
     this.workflowsApi
@@ -244,6 +252,7 @@ export class EmployeeDashboardComponent implements OnInit {
     this.revisionError.set(null);
     this.revisionErrorDetails.set([]);
     this.revisionFields.clear();
+    this.revisionAttachments.set([]);
     this.revisionForm.controls.revisionComment.setValue('');
   }
 
@@ -273,6 +282,11 @@ export class EmployeeDashboardComponent implements OnInit {
       return;
     }
 
+    const activeRevAttachIds = this.revisionAttachments()
+      .filter((a) => a.status !== 'Superseded' && a.status !== 'Deleted')
+      .map((a) => a.id);
+    this.syncFileFieldValues(this.revisionFields, payload, activeRevAttachIds);
+
     const revisionComment = this.revisionForm.controls.revisionComment.value.trim();
 
     this.submittingRevision.set(true);
@@ -283,7 +297,8 @@ export class EmployeeDashboardComponent implements OnInit {
     this.instancesApi
       .reviseInstance(ctx.instanceId, {
         inputPayload: payload,
-        revisionComment: revisionComment || null
+        revisionComment: revisionComment || null,
+        ...(activeRevAttachIds.length > 0 ? { attachmentIds: activeRevAttachIds } : {})
       })
       .pipe(finalize(() => this.submittingRevision.set(false)))
       .subscribe({
@@ -319,6 +334,9 @@ export class EmployeeDashboardComponent implements OnInit {
       return;
     }
 
+    const attachmentIds = this.stagedSubmitAttachments().map((a) => a.id);
+    this.syncFileFieldValues(this.dynamicFields, payload, attachmentIds);
+
     this.submitting.set(true);
     this.errorMessage.set(null);
     this.errorDetails.set([]);
@@ -329,7 +347,8 @@ export class EmployeeDashboardComponent implements OnInit {
         workflowDefinitionId: raw.workflowDefinitionId,
         correlationKey: raw.correlationKey.trim() || null,
         priority: raw.priority,
-        inputPayload: Object.keys(payload).length > 0 ? payload : undefined
+        inputPayload: Object.keys(payload).length > 0 ? payload : undefined,
+        ...(attachmentIds.length > 0 ? { attachmentIds } : {})
       })
       .pipe(finalize(() => this.submitting.set(false)))
       .subscribe({
@@ -340,6 +359,7 @@ export class EmployeeDashboardComponent implements OnInit {
             }.`
           );
           this.submitForm.controls.correlationKey.setValue('');
+          this.stagedSubmitAttachments.set([]);
           this.selectedInstanceDetail.set(created);
           this.loadRequestsOnly();
         },
@@ -458,7 +478,7 @@ export class EmployeeDashboardComponent implements OnInit {
 
   private buildFieldValidators(schema?: GeneratedFormField): ValidatorFn[] {
     const rules = schema?.validation;
-    if (!rules) {
+    if (!rules || schema?.type === 'file') {
       return [];
     }
 
@@ -537,12 +557,37 @@ export class EmployeeDashboardComponent implements OnInit {
       } else if (fieldType === 'boolean') {
         const normalized = rawVal.trim().toLowerCase();
         this.assignNestedProperty(payload, key, normalized === 'true' || normalized === '1' || normalized === 'yes');
+      } else if (fieldType === 'file') {
+        // File field IDs are synchronized from attached file items prior to submission.
       } else {
         this.assignNestedProperty(payload, key, rawVal);
       }
     }
 
     return payload;
+  }
+
+  private syncFileFieldValues(
+    fields: FormArray<FormGroup>,
+    payload: Record<string, unknown>,
+    attachmentIds: string[]
+  ): void {
+    for (const ctrl of fields.controls) {
+      const f = ctrl.getRawValue();
+      const key = String(f['key'] ?? '').trim();
+      const fieldType = f['type'] as DynamicFieldType;
+      if (!key || fieldType !== 'file') {
+        continue;
+      }
+
+      if (attachmentIds.length > 0) {
+        this.assignNestedProperty(
+          payload,
+          key,
+          attachmentIds.length === 1 ? attachmentIds[0] : attachmentIds
+        );
+      }
+    }
   }
 
   private populateRevisionFields(ctx: RevisionContext): void {

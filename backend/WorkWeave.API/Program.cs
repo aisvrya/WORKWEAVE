@@ -25,7 +25,9 @@ using WorkWeave.API.Middleware;
 using WorkWeave.API.OpenApi;
 using WorkWeave.API.Workflows.Ai;
 using WorkWeave.API.Workflows.Analytics;
+using WorkWeave.API.Workflows.Attachments;
 using WorkWeave.API.Workflows.Engine;
+using WorkWeave.API.Workflows.Notifications;
 using WorkWeave.API.Workflows.Services;
 using WorkWeave.API.Workflows.Sla;
 using WorkWeave.API.Workflows.Validation;
@@ -78,6 +80,8 @@ builder.Services.Configure<WorkflowEngineOptions>(builder.Configuration.GetSecti
 builder.Services.Configure<SlaMonitorOptions>(builder.Configuration.GetSection(SlaMonitorOptions.SectionName));
 builder.Services.Configure<AnalyticsOptions>(builder.Configuration.GetSection(AnalyticsOptions.SectionName));
 builder.Services.Configure<WeaveAiOptions>(builder.Configuration.GetSection(WeaveAiOptions.SectionName));
+builder.Services.Configure<NotificationOptions>(builder.Configuration.GetSection(NotificationOptions.SectionName));
+builder.Services.Configure<AttachmentOptions>(builder.Configuration.GetSection(AttachmentOptions.SectionName));
 
 var connectionString = ResolveSqlServerConnectionString(builder.Configuration);
 
@@ -104,6 +108,14 @@ builder.Services.AddScoped<IHumanTaskService, HumanTaskService>();
 builder.Services.AddScoped<ISlaMonitorService, SlaMonitorService>();
 builder.Services.AddScoped<IProcessIntelligenceStore, EfProcessIntelligenceStore>();
 builder.Services.AddScoped<IProcessIntelligenceService, ProcessIntelligenceService>();
+builder.Services.AddScoped<ISlaReportingService, SlaReportingService>();
+builder.Services.AddSingleton<IEmailTemplateRenderer, EmailTemplateRenderer>();
+builder.Services.AddScoped<IEmailSender, MailKitSmtpEmailSender>();
+builder.Services.AddScoped<IWorkflowNotificationService, WorkflowNotificationService>();
+builder.Services.AddScoped<INotificationOutboxDispatcher, NotificationOutboxDispatcher>();
+builder.Services.AddSingleton<AttachmentValidator>();
+builder.Services.AddSingleton<IFileStorageService, LocalFileStorageService>();
+builder.Services.AddScoped<IAttachmentService, AttachmentService>();
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<IAiWorkflowProvider, GeminiAiWorkflowProvider>();
 builder.Services.AddScoped<IAiWorkflowProvider, OllamaAiWorkflowProvider>();
@@ -111,6 +123,8 @@ builder.Services.AddScoped<IAiWorkflowProvider, LocalHeuristicAiWorkflowProvider
 builder.Services.AddScoped<IWeaveAiWorkflowGenerator, WeaveAiWorkflowGenerator>();
 builder.Services.AddHostedService<DatabaseSeedHostedService>();
 builder.Services.AddHostedService<SlaMonitorHostedService>();
+builder.Services.AddHostedService<NotificationOutboxHostedService>();
+builder.Services.AddHostedService<AttachmentCleanupHostedService>();
 
 var jwtSection = builder.Configuration.GetSection(JwtOptions.SectionName);
 var jwtOptions = jwtSection.Get<JwtOptions>() ?? new JwtOptions();
