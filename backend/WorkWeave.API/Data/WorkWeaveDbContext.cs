@@ -20,6 +20,7 @@ public class WorkWeaveDbContext : DbContext
     public DbSet<StepExecution> StepExecutions => Set<StepExecution>();
     public DbSet<HumanTask> HumanTasks => Set<HumanTask>();
     public DbSet<WorkflowEventLog> WorkflowEventLogs => Set<WorkflowEventLog>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

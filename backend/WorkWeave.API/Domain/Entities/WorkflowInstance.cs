@@ -36,6 +36,7 @@ public class WorkflowInstance
     public DateTimeOffset? DueAtUtc { get; set; }
     public DateTimeOffset? CompletedAtUtc { get; set; }
     public DateTimeOffset LastUpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+    public byte[] RowVersion { get; set; } = [];
 
     public WorkflowDefinition WorkflowDefinition { get; set; } = null!;
     public WorkflowVersion WorkflowVersion { get; set; } = null!;

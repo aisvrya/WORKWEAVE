@@ -6,6 +6,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { RoleDto, UserInfo } from '../../core/models/auth.models';
 import { parseApiError } from '../../core/services/api-error.util';
 import { UsersApiService } from '../../core/services/users-api.service';
+import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../shared/components/error-banner/error-banner.component';
 import { LoadingStateComponent } from '../../shared/components/loading-state/loading-state.component';
@@ -20,7 +21,8 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
     StatusBadgeComponent,
     LoadingStateComponent,
     EmptyStateComponent,
-    ErrorBannerComponent
+    ErrorBannerComponent,
+    ConfirmDialogComponent
   ],
   templateUrl: './admin-users.component.html',
   styleUrl: './admin-users.component.css'
@@ -33,6 +35,7 @@ export class AdminUsersComponent implements OnInit {
   readonly loading = signal(true);
   readonly submitting = signal(false);
   readonly togglingUserId = signal<string | null>(null);
+  readonly pendingStatusUser = signal<UserInfo | null>(null);
   readonly showCreateForm = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly errorDetails = signal<string[]>([]);
@@ -141,7 +144,32 @@ export class AdminUsersComponent implements OnInit {
       });
   }
 
+  requestStatusToggle(user: UserInfo): void {
+    if (this.togglingUserId() || user.id === this.currentUserId()) {
+      return;
+    }
+    this.pendingStatusUser.set(user);
+  }
+
+  cancelStatusToggle(): void {
+    if (this.togglingUserId()) {
+      return;
+    }
+    this.pendingStatusUser.set(null);
+  }
+
+  confirmStatusToggle(): void {
+    const user = this.pendingStatusUser();
+    if (!user || this.togglingUserId()) {
+      return;
+    }
+    this.toggleUserStatus(user);
+  }
+
   toggleUserStatus(user: UserInfo): void {
+    if (this.togglingUserId()) {
+      return;
+    }
     this.togglingUserId.set(user.id);
     this.errorMessage.set(null);
     this.successMessage.set(null);
@@ -149,7 +177,12 @@ export class AdminUsersComponent implements OnInit {
     const nextStatus = !user.isActive;
     this.usersApi
       .updateUserStatus(user.id, { isActive: nextStatus })
-      .pipe(finalize(() => this.togglingUserId.set(null)))
+      .pipe(
+        finalize(() => {
+          this.togglingUserId.set(null);
+          this.pendingStatusUser.set(null);
+        })
+      )
       .subscribe({
         next: (updated) => {
           this.users.update((list) => list.map((item) => (item.id === updated.id ? updated : item)));

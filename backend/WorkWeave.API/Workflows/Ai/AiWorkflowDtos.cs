@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using WorkWeave.API.Workflows.Models;
 using WorkWeave.API.Workflows.Validation;
 
@@ -30,9 +32,38 @@ public record GeneratedFormFieldDto(
     string Type,
     GeneratedFormValidationDto Validation,
     IReadOnlyList<string>? Options = null,
+    [property: JsonConverter(typeof(LenientOptionalStringJsonConverter))]
     string? DefaultValue = null,
     string? Description = null
 );
+
+public sealed class LenientOptionalStringJsonConverter : JsonConverter<string?>
+{
+    public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        return reader.TokenType switch
+        {
+            JsonTokenType.Null => null,
+            JsonTokenType.String => reader.GetString(),
+            JsonTokenType.True => "true",
+            JsonTokenType.False => "false",
+            JsonTokenType.Number => JsonDocument.ParseValue(ref reader).RootElement.GetRawText(),
+            _ => throw new JsonException($"Unsupported token '{reader.TokenType}' for optional string property.")
+        };
+    }
+
+    public override void Write(Utf8JsonWriter writer, string? value, JsonSerializerOptions options)
+    {
+        if (value is null)
+        {
+            writer.WriteNullValue();
+        }
+        else
+        {
+            writer.WriteStringValue(value);
+        }
+    }
+}
 
 public record AiGenerationProvenanceDto(
     string ProviderUsed,

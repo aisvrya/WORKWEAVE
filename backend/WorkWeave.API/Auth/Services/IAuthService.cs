@@ -25,6 +25,8 @@ public sealed record AuthResult<T>(
 public interface IAuthService
 {
     Task<AuthResult<LoginResponse>> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default);
+    Task<AuthResult<LoginResponse>> RefreshTokenAsync(RefreshTokenRequest request, CancellationToken cancellationToken = default);
+    Task LogoutAsync(Guid userId, string? refreshToken = null, CancellationToken cancellationToken = default);
     Task<UserInfoDto?> GetUserByIdAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<UserInfoDto>> GetUsersAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<RoleDto>> GetRolesAsync(CancellationToken cancellationToken = default);

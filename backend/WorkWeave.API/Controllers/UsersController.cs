@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WorkWeave.API.Auth.Models;
@@ -8,7 +9,9 @@ using WorkWeave.API.Domain.Constants;
 namespace WorkWeave.API.Controllers;
 
 [ApiController]
+[ApiVersion("1.0")]
 [Route("api/users")]
+[Route("api/v{version:apiVersion}/users")]
 [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
 public class UsersController(IAuthService authService) : ControllerBase
 {

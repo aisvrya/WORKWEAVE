@@ -376,7 +376,9 @@ public class WorkflowEngineService(
         int? versionNumber = null;
         WorkflowInstanceStatus? finalStatus = null;
 
-        await store.ExecuteInTransactionAsync(async ct =>
+        try
+        {
+            await store.ExecuteInTransactionAsync(async ct =>
         {
             var instance = await store.GetTrackedInstanceForRevisionAsync(instanceId, ct);
             if (instance is null)
@@ -606,10 +608,18 @@ public class WorkflowEngineService(
 
             await store.SaveChangesAsync(ct);
 
-            workflowCode = instance.WorkflowDefinition.Code;
-            versionNumber = version.VersionNumber;
-            finalStatus = instance.Status;
-        }, cancellationToken);
+                workflowCode = instance.WorkflowDefinition.Code;
+                versionNumber = version.VersionNumber;
+                finalStatus = instance.Status;
+            }, cancellationToken);
+        }
+        catch (Exception ex) when (ConcurrencyConflictClassifier.IsWorkflowConcurrencyConflict(ex))
+        {
+            logger.LogWarning(ex, "Concurrent modification detected while revising workflow instance {InstanceId}.", instanceId);
+            return EngineServiceResult<WorkflowInstanceDetailDto>.Fail(
+                EngineFailureReason.Conflict,
+                "This workflow instance was revised or updated concurrently. Refresh and check its current status.");
+        }
 
         if (earlyFailure is not null)
         {

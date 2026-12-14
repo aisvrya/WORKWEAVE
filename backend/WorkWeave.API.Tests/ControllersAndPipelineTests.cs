@@ -300,6 +300,14 @@ public class ControllersAndPipelineTests
                 ? AuthResult<LoginResponse>.Fail(NextFailure.Value, "fail")
                 : AuthResult<LoginResponse>.Success(new LoginResponse("tok", "Bearer", DateTimeOffset.UtcNow.AddHours(1), sampleUser)));
 
+        public Task<AuthResult<LoginResponse>> RefreshTokenAsync(RefreshTokenRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(NextFailure.HasValue
+                ? AuthResult<LoginResponse>.Fail(NextFailure.Value, "fail")
+                : AuthResult<LoginResponse>.Success(new LoginResponse("tok2", "Bearer", DateTimeOffset.UtcNow.AddHours(1), sampleUser, "ref2", DateTimeOffset.UtcNow.AddDays(7))));
+
+        public Task LogoutAsync(Guid userId, string? refreshToken = null, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
         public Task<UserInfoDto?> GetUserByIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
             Task.FromResult(ReturnNullUser ? null : sampleUser);
 

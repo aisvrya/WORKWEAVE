@@ -1,0 +1,12 @@
+{
+  "/api": {
+    "target": "http://localhost:5124",
+    "secure": false,
+    "changeOrigin": true
+  },
+  "/mvc": {
+    "target": "http://localhost:5124",
+    "secure": false,
+    "changeOrigin": true
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "WORKWEAVE API (.NET Core Launch)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-workweave-api",
+      "program": "${workspaceFolder}/backend/WorkWeave.API/bin/Debug/net10.0/WorkWeave.API.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/backend/WorkWeave.API",
+      "stopAtEntry": false,
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "http://localhost:5124"
+      }
+    },
+    {
+      "name": "WORKWEAVE API (.NET Attach)",
+      "type": "coreclr",
+      "request": "attach"
+    }
+  ]
+}

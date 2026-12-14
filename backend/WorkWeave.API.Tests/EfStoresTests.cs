@@ -183,5 +183,10 @@ public class EfStoresTests
 
         var seqs = await intelStore.GetBoundedStepSequencesForPathsAsync(filter, admin.Id, SystemRoles.Admin, adminRole.Id, 50);
         Assert.Equal(2, seqs.Count);
+
+        var analyticsSvc = new ProcessIntelligenceService(intelStore, Microsoft.Extensions.Options.Options.Create(new AnalyticsOptions()));
+        var wfBottlenecks = await analyticsSvc.GetWorkflowBottlenecksAsync(wfId, new AnalyticsFilterRequest(), admin.Id, SystemRoles.Admin);
+        Assert.True(wfBottlenecks.Succeeded);
+        Assert.All(wfBottlenecks.Data!.Bottlenecks, b => Assert.Equal("WF-EF-01", b.WorkflowCode));
     }
 }

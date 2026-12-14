@@ -1,0 +1,56 @@
+@if (open()) {
+  <div class="dialog-backdrop" (click)="onBackdropClick()">
+    <div
+      class="dialog-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ww-confirm-title"
+      aria-describedby="ww-confirm-desc"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="dialog-head" [class]="'dialog-head tone-' + tone()">
+        <h2 id="ww-confirm-title" class="dialog-title">{{ title() }}</h2>
+      </div>
+
+      <div class="dialog-body">
+        @if (subjectLabel(); as subject) {
+          <div class="dialog-subject">{{ subject }}</div>
+        }
+
+        <p id="ww-confirm-desc" class="dialog-message">{{ message() }}</p>
+
+        @if (consequences().length > 0) {
+          <ul class="dialog-consequences">
+            @for (item of consequences(); track $index) {
+              <li>{{ item }}</li>
+            }
+          </ul>
+        }
+      </div>
+
+      <div class="dialog-footer">
+        <button
+          #cancelBtn
+          type="button"
+          class="ww-btn ww-btn-secondary"
+          [disabled]="processing()"
+          (click)="onCancel()"
+        >
+          {{ cancelLabel() }}
+        </button>
+
+        <button
+          #confirmBtn
+          type="button"
+          class="ww-btn"
+          [class.ww-btn-danger]="tone() === 'danger'"
+          [class.ww-btn-primary]="tone() !== 'danger'"
+          [disabled]="processing()"
+          (click)="onConfirm()"
+        >
+          {{ processing() ? 'Processing...' : confirmLabel() }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

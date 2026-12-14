@@ -11,7 +11,7 @@ public sealed class GeminiAiWorkflowProvider(
     ILogger<GeminiAiWorkflowProvider> logger) : IAiWorkflowProvider
 {
     private const string DefaultEndpoint = "https://generativelanguage.googleapis.com";
-    private const string DefaultModel = "gemini-2.5-flash";
+    private const string DefaultModel = "gemini-3.5-flash-lite";
 
     public string ProviderName => WeaveAiProviders.Gemini;
     public bool IsGenerativeAi => true;
@@ -132,15 +132,44 @@ public sealed class GeminiAiWorkflowProvider(
             if (!first.TryGetProperty("content", out var content) ||
                 !content.TryGetProperty("parts", out var parts) ||
                 parts.ValueKind != JsonValueKind.Array ||
-                parts.GetArrayLength() == 0 ||
-                !parts[0].TryGetProperty("text", out var textProp))
+                parts.GetArrayLength() == 0)
             {
                 throw new AiProviderException(
                     AiProviderFailureReason.InvalidResponse,
                     "Gemini candidate did not include text output.");
             }
 
-            return textProp.GetString() ?? string.Empty;
+            string? fallbackText = null;
+            foreach (var part in parts.EnumerateArray())
+            {
+                if (!part.TryGetProperty("text", out var textProp) || textProp.ValueKind != JsonValueKind.String)
+                {
+                    continue;
+                }
+
+                var candidateText = textProp.GetString();
+                if (string.IsNullOrWhiteSpace(candidateText))
+                {
+                    continue;
+                }
+
+                fallbackText = candidateText;
+                var isThought = part.TryGetProperty("thought", out var thoughtProp)
+                    && thoughtProp.ValueKind == JsonValueKind.True;
+                if (!isThought)
+                {
+                    return candidateText;
+                }
+            }
+
+            if (fallbackText is not null)
+            {
+                return fallbackText;
+            }
+
+            throw new AiProviderException(
+                AiProviderFailureReason.InvalidResponse,
+                "Gemini candidate did not include text output.");
         }
         catch (JsonException ex)
         {

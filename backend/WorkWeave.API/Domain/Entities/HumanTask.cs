@@ -33,6 +33,7 @@ public class HumanTask
     public DateTimeOffset? ClaimedAtUtc { get; set; }
     public DateTimeOffset? DueAtUtc { get; set; }
     public DateTimeOffset? CompletedAtUtc { get; set; }
+    public byte[] RowVersion { get; set; } = [];
 
     public WorkflowInstance WorkflowInstance { get; set; } = null!;
     public StepExecution StepExecution { get; set; } = null!;

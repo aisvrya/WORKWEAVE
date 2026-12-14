@@ -35,7 +35,7 @@
           type="button"
           class="ww-btn ww-btn-primary"
           [disabled]="saving() || publishing()"
-          (click)="publishSelectedDraft()"
+          (click)="requestPublishSelectedDraft()"
         >
           {{ publishing() ? 'Publishing...' : 'Publish Version' }}
         </button>
@@ -153,28 +153,28 @@
             <div [formGroupName]="$index" class="builder-row">
               <div class="builder-row-grid">
                 <div class="ww-field">
-                  <label class="ww-label">Step Key</label>
-                  <input class="ww-input ww-mono" formControlName="stepKey" />
+                  <label class="ww-label" [attr.for]="'step-key-' + $index">Step Key</label>
+                  <input [id]="'step-key-' + $index" class="ww-input ww-mono" formControlName="stepKey" />
                 </div>
                 <div class="ww-field">
-                  <label class="ww-label">Name</label>
-                  <input class="ww-input" formControlName="name" />
+                  <label class="ww-label" [attr.for]="'step-name-' + $index">Name</label>
+                  <input [id]="'step-name-' + $index" class="ww-input" formControlName="name" />
                 </div>
                 <div class="ww-field">
-                  <label class="ww-label">Type</label>
-                  <select class="ww-select" formControlName="stepType">
+                  <label class="ww-label" [attr.for]="'step-type-' + $index">Type</label>
+                  <select [id]="'step-type-' + $index" class="ww-select" formControlName="stepType">
                     @for (t of stepTypes; track t) {
                       <option [value]="t">{{ t }}</option>
                     }
                   </select>
                 </div>
                 <div class="ww-field">
-                  <label class="ww-label">Order</label>
-                  <input type="number" class="ww-input" formControlName="sequenceOrder" min="0" />
+                  <label class="ww-label" [attr.for]="'step-order-' + $index">Order</label>
+                  <input [id]="'step-order-' + $index" type="number" class="ww-input" formControlName="sequenceOrder" min="0" />
                 </div>
                 <div class="ww-field">
-                  <label class="ww-label">Assigned Role</label>
-                  <select class="ww-select" formControlName="assignedRoleId">
+                  <label class="ww-label" [attr.for]="'step-role-' + $index">Assigned Role</label>
+                  <select [id]="'step-role-' + $index" class="ww-select" formControlName="assignedRoleId">
                     <option [ngValue]="null">None</option>
                     @for (r of roles(); track r.id) {
                       <option [value]="r.id">{{ r.name }}</option>
@@ -182,8 +182,8 @@
                   </select>
                 </div>
                 <div class="ww-field">
-                  <label class="ww-label">SLA (min)</label>
-                  <input type="number" class="ww-input" formControlName="slaMinutes" min="1" />
+                  <label class="ww-label" [attr.for]="'step-sla-' + $index">SLA (min)</label>
+                  <input [id]="'step-sla-' + $index" type="number" class="ww-input" formControlName="slaMinutes" min="1" />
                 </div>
               </div>
 
@@ -226,32 +226,32 @@
             <div [formGroupName]="$index" class="builder-row">
               <div class="builder-row-grid">
                 <div class="ww-field">
-                  <label class="ww-label">From StepKey</label>
-                  <input class="ww-input ww-mono" formControlName="fromStepKey" placeholder="start" />
+                  <label class="ww-label" [attr.for]="'tr-from-' + $index">From StepKey</label>
+                  <input [id]="'tr-from-' + $index" class="ww-input ww-mono" formControlName="fromStepKey" placeholder="e.g. start" />
                 </div>
                 <div class="ww-field">
-                  <label class="ww-label">To StepKey</label>
-                  <input class="ww-input ww-mono" formControlName="toStepKey" placeholder="approved_end" />
+                  <label class="ww-label" [attr.for]="'tr-to-' + $index">To StepKey</label>
+                  <input [id]="'tr-to-' + $index" class="ww-input ww-mono" formControlName="toStepKey" placeholder="e.g. approved_end" />
                 </div>
                 <div class="ww-field">
-                  <label class="ww-label">Trigger</label>
-                  <select class="ww-select" formControlName="triggerType">
+                  <label class="ww-label" [attr.for]="'tr-trigger-' + $index">Trigger</label>
+                  <select [id]="'tr-trigger-' + $index" class="ww-select" formControlName="triggerType">
                     @for (tr of triggerTypes; track tr) {
                       <option [value]="tr">{{ tr }}</option>
                     }
                   </select>
                 </div>
                 <div class="ww-field">
-                  <label class="ww-label">Condition Expression</label>
-                  <input class="ww-input ww-mono" formControlName="conditionExpression" placeholder="amount > 1000" />
+                  <label class="ww-label" [attr.for]="'tr-cond-' + $index">Condition Expression</label>
+                  <input [id]="'tr-cond-' + $index" class="ww-input ww-mono" formControlName="conditionExpression" placeholder="amount > 1000" />
                 </div>
                 <div class="ww-field">
-                  <label class="ww-label">Priority</label>
-                  <input type="number" class="ww-input" formControlName="priority" />
+                  <label class="ww-label" [attr.for]="'tr-prio-' + $index">Priority</label>
+                  <input [id]="'tr-prio-' + $index" type="number" class="ww-input" formControlName="priority" />
                 </div>
                 <div class="ww-field">
-                  <label class="ww-label">Label</label>
-                  <input class="ww-input" formControlName="name" placeholder="Optional label" />
+                  <label class="ww-label" [attr.for]="'tr-name-' + $index">Label</label>
+                  <input [id]="'tr-name-' + $index" class="ww-input" formControlName="name" placeholder="Optional label" />
                 </div>
               </div>
 
@@ -287,3 +287,20 @@
     }
   </form>
 }
+
+<app-confirm-dialog
+  [open]="confirmPublishOpen()"
+  title="Publish Workflow Version"
+  [subjectLabel]="workflow() && selectedVersion() ? workflow()!.name + ' (' + workflow()!.code + ') — v' + selectedVersion()!.versionNumber : null"
+  message="Publishing validates the graph and locks this draft permanently. Do you want to publish now?"
+  [consequences]="[
+    'This version becomes permanently immutable and cannot be edited later.',
+    'Any previously published version of this workflow will be archived automatically.',
+    'Employees can immediately submit new requests against this published version.'
+  ]"
+  confirmLabel="Publish Version"
+  tone="warn"
+  [processing]="publishing()"
+  (confirm)="confirmPublishSelectedDraft()"
+  (cancel)="cancelPublishDraft()"
+/>

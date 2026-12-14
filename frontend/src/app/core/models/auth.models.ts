@@ -20,6 +20,12 @@ export interface LoginResponse {
   tokenType: string;
   expiresAtUtc: string;
   user: UserInfo;
+  refreshToken?: string | null;
+  refreshTokenExpiresAtUtc?: string | null;
+}
+
+export interface RefreshTokenRequest {
+  refreshToken: string;
 }
 
 export interface CreateUserRequest {

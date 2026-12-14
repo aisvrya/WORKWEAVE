@@ -331,6 +331,30 @@ public class WorkflowGraphValidatorTests
         Assert.Contains(result.Errors, e => e.Contains("cannot set RequiresApproval to true", StringComparison.OrdinalIgnoreCase));
     }
 
+    [Fact]
+    public void Validate_UnreachableStepAndUnreachableEnd_ReturnsInvalidViaBfs()
+    {
+        var steps = new List<CreateWorkflowStepRequest>
+        {
+            Step("start", WorkflowStepType.Start, 1),
+            Step("task", WorkflowStepType.AutomatedTask, 2),
+            Step("orphan", WorkflowStepType.AutomatedTask, 3),
+            Step("end", WorkflowStepType.End, 4)
+        };
+
+        var transitions = new List<CreateWorkflowTransitionRequest>
+        {
+            new("start", "task"),
+            new("orphan", "end")
+        };
+
+        var result = _validator.Validate(steps, transitions, _validRoles);
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.Contains("unreachable from Start", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(result.Errors, e => e.Contains("End step must be reachable from Start", StringComparison.OrdinalIgnoreCase));
+    }
+
     private static CreateWorkflowStepRequest Step(
         string key,
         WorkflowStepType type,

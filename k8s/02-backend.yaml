@@ -1,0 +1,75 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: workweave-backend
+  namespace: workweave
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: workweave-backend
+  template:
+    metadata:
+      labels:
+        app: workweave-backend
+    spec:
+      containers:
+        - name: backend
+          image: workweave/backend:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          envFrom:
+            - configMapRef:
+                name: workweave-config
+          env:
+            - name: ConnectionStrings__DefaultConnection
+              valueFrom:
+                secretKeyRef:
+                  name: workweave-secrets
+                  key: BACKEND_CONNECTION_STRING
+            - name: Jwt__SigningKey
+              valueFrom:
+                secretKeyRef:
+                  name: workweave-secrets
+                  key: JWT_SIGNING_KEY
+            - name: WeaveAi__ApiKey
+              valueFrom:
+                secretKeyRef:
+                  name: workweave-secrets
+                  key: WEAVE_AI_API_KEY
+                optional: true
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: workweave-backend
+  namespace: workweave
+spec:
+  selector:
+    app: workweave-backend
+  ports:
+    - port: 8080
+      targetPort: 8080
+      name: http
+  type: ClusterIP

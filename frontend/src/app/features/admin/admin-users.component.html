@@ -148,7 +148,7 @@
                   [class.ww-btn-danger-outline]="u.isActive"
                   [class.ww-btn-secondary]="!u.isActive"
                   [disabled]="togglingUserId() === u.id || u.id === currentUserId()"
-                  (click)="toggleUserStatus(u)"
+                  (click)="requestStatusToggle(u)"
                 >
                   @if (togglingUserId() === u.id) {
                     Updating...
@@ -166,3 +166,31 @@
     </div>
   }
 </section>
+
+<app-confirm-dialog
+  [open]="pendingStatusUser() !== null"
+  [title]="pendingStatusUser()?.isActive ? 'Deactivate User Account' : 'Activate User Account'"
+  [subjectLabel]="pendingStatusUser() ? pendingStatusUser()!.fullName + ' (' + pendingStatusUser()!.email + ') · ' + pendingStatusUser()!.role : null"
+  [message]="
+    pendingStatusUser()?.isActive
+      ? 'Are you sure you want to deactivate this user account?'
+      : 'Are you sure you want to reactivate this user account?'
+  "
+  [consequences]="
+    pendingStatusUser()?.isActive
+      ? [
+          'Blocks all new sign-in attempts immediately.',
+          'Invalidates existing JWT sessions on subsequent protected API calls.',
+          'Preserves historical workflow submissions, approvals, and audit records.'
+        ]
+      : [
+          'Restores sign-in access and assigned role permissions.',
+          'Allows participation in workflows and approval queues again.'
+        ]
+  "
+  [confirmLabel]="pendingStatusUser()?.isActive ? 'Deactivate User' : 'Activate User'"
+  [tone]="pendingStatusUser()?.isActive ? 'danger' : 'primary'"
+  [processing]="togglingUserId() !== null"
+  (confirm)="confirmStatusToggle()"
+  (cancel)="cancelStatusToggle()"
+/>

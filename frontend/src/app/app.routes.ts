@@ -39,6 +39,11 @@ export const routes: Routes = [
             loadComponent: () =>
               import('./features/admin/admin-ai-workflow.component').then((m) => m.AdminAiWorkflowComponent)
           },
+          {
+            path: 'bootstrap-lab',
+            loadComponent: () =>
+              import('./features/admin/bootstrap-lab.component').then((m) => m.BootstrapLabComponent)
+          },
           { path: 'workflows/:id', component: AdminWorkflowEditorComponent }
         ]
       },

@@ -6,6 +6,7 @@
     </p>
   </div>
   <div class="header-actions">
+    <a routerLink="/admin/bootstrap-lab" class="ww-btn ww-btn-secondary">Bootstrap 5 Lab</a>
     <a routerLink="/admin/users" class="ww-btn ww-btn-secondary">Manage Users</a>
     <a routerLink="/admin/workflows/new" class="ww-btn ww-btn-primary">+ New Workflow</a>
   </div>
@@ -50,14 +51,8 @@
 </section>
 
 <div class="overview-grid">
-  <section class="ww-card">
-    <div class="ww-card-header">
-      <div>
-        <h2 class="ww-card-title">Configured Workflows</h2>
-        <p class="ww-card-subtitle">Published and draft workflow definitions</p>
-      </div>
-      <a routerLink="/admin/workflows" class="ww-btn ww-btn-secondary ww-btn-sm">View all</a>
-    </div>
+  <app-section-card title="Configured Workflows" subtitle="Published and draft workflow definitions">
+    <a cardActions routerLink="/admin/workflows" class="ww-btn ww-btn-secondary ww-btn-sm">View all</a>
 
     @if (loading()) {
       <app-loading-state message="Loading workflows..." />
@@ -83,7 +78,7 @@
           </thead>
           <tbody>
             @for (wf of recentWorkflows(); track wf.id) {
-              <tr>
+              <tr [appHighlightStatus]="wf.publishedVersionNumber !== null ? 'Published' : 'Draft'">
                 <td class="ww-mono">{{ wf.code }}</td>
                 <td>
                   <div class="wf-name">{{ wf.name }}</div>
@@ -109,7 +104,7 @@
         </table>
       </div>
     }
-  </section>
+  </app-section-card>
 
   <section class="ww-card">
     <div class="ww-card-header">

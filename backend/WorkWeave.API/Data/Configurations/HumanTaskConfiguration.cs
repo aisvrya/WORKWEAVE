@@ -29,6 +29,9 @@ public class HumanTaskConfiguration : IEntityTypeConfiguration<HumanTask>
         builder.Property(t => t.CreatedAtUtc)
             .IsRequired();
 
+        builder.Property(t => t.RowVersion)
+            .IsRowVersion();
+
         builder.HasOne(t => t.WorkflowInstance)
             .WithMany(i => i.HumanTasks)
             .HasForeignKey(t => t.WorkflowInstanceId)

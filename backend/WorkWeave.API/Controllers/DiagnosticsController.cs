@@ -120,6 +120,7 @@ public class DiagnosticsController(
         if (input.IncludeEmployeeRevision)
         {
             steps.Add(MakeStep("revise_submission", "Revise & Resubmit", WorkflowStepType.EmployeeRevision, 3));
+            transitions.Add(new("process", "revise_submission", "Request Revision", TransitionTriggerType.Conditional, "needsRevision == true", 1, false));
             transitions.Add(new("revise_submission", "process", "Resubmit", TransitionTriggerType.Sequential, null, 1, true));
         }
 

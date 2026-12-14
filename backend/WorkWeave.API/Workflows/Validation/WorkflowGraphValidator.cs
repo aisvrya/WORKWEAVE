@@ -141,8 +141,91 @@ public class WorkflowGraphValidator : IWorkflowGraphValidator
             }
         }
 
+        if (startStepCount == 1 && endStepCount >= 1)
+        {
+            ValidateBfsReachability(steps, transitions, errors);
+        }
+
         return errors.Count == 0
             ? GraphValidationResult.Valid()
             : GraphValidationResult.Invalid(errors);
+    }
+
+    private static void ValidateBfsReachability(
+        IReadOnlyList<CreateWorkflowStepRequest> steps,
+        IReadOnlyList<CreateWorkflowTransitionRequest>? transitions,
+        List<string> errors)
+    {
+        var startKey = steps
+            .FirstOrDefault(s => s.StepType == WorkflowStepType.Start)
+            ?.StepKey?.Trim();
+
+        if (string.IsNullOrWhiteSpace(startKey))
+        {
+            return;
+        }
+
+        var adjacency = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var step in steps)
+        {
+            var key = step.StepKey?.Trim();
+            if (!string.IsNullOrWhiteSpace(key) && !adjacency.ContainsKey(key))
+            {
+                adjacency[key] = new List<string>();
+            }
+        }
+
+        if (transitions is not null)
+        {
+            foreach (var tr in transitions)
+            {
+                var fromKey = tr.FromStepKey?.Trim() ?? string.Empty;
+                var toKey = tr.ToStepKey?.Trim() ?? string.Empty;
+                if (adjacency.TryGetValue(fromKey, out var targets) && adjacency.ContainsKey(toKey))
+                {
+                    targets.Add(toKey);
+                }
+            }
+        }
+
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { startKey };
+        var queue = new Queue<string>();
+        queue.Enqueue(startKey);
+
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (!adjacency.TryGetValue(current, out var neighbors))
+            {
+                continue;
+            }
+
+            foreach (var next in neighbors)
+            {
+                if (visited.Add(next))
+                {
+                    queue.Enqueue(next);
+                }
+            }
+        }
+
+        foreach (var step in steps)
+        {
+            var key = step.StepKey?.Trim() ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(key) && !visited.Contains(key))
+            {
+                errors.Add($"Step '{key}' is unreachable from Start step '{startKey}'.");
+            }
+        }
+
+        var hasReachableEnd = steps.Any(s =>
+            s.StepType == WorkflowStepType.End
+            && !string.IsNullOrWhiteSpace(s.StepKey)
+            && visited.Contains(s.StepKey.Trim()));
+
+        if (!hasReachableEnd)
+        {
+            errors.Add($"At least one End step must be reachable from Start step '{startKey}'.");
+        }
     }
 }

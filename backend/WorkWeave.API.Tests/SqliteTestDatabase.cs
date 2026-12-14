@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using WorkWeave.API.Data;
 using WorkWeave.API.Domain.Constants;
@@ -26,6 +27,13 @@ internal sealed class TestSqliteWorkWeaveDbContext(DbContextOptions<WorkWeaveDbC
                     property.SetColumnType("TEXT");
                 }
 
+                if (property.IsConcurrencyToken && property.ClrType == typeof(byte[]))
+                {
+                    // SQLite lacks SQL Server's automatic rowversion generator; manage tokens in SaveChanges.
+                    property.ValueGenerated = ValueGenerated.Never;
+                    property.SetColumnType("BLOB");
+                }
+
                 if (property.ClrType == typeof(DateTimeOffset))
                 {
                     property.SetValueConverter(dtoConverter);
@@ -33,6 +41,37 @@ internal sealed class TestSqliteWorkWeaveDbContext(DbContextOptions<WorkWeaveDbC
                 else if (property.ClrType == typeof(DateTimeOffset?))
                 {
                     property.SetValueConverter(nullableDtoConverter);
+                }
+            }
+        }
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        AdvanceSqliteRowVersions();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        AdvanceSqliteRowVersions();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void AdvanceSqliteRowVersions()
+    {
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified))
+            {
+                continue;
+            }
+
+            foreach (var prop in entry.Properties)
+            {
+                if (prop.Metadata.IsConcurrencyToken && prop.Metadata.ClrType == typeof(byte[]))
+                {
+                    prop.CurrentValue = Guid.NewGuid().ToByteArray()[..8];
                 }
             }
         }

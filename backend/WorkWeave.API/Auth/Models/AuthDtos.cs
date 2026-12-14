@@ -11,7 +11,17 @@ public record LoginResponse(
     string AccessToken,
     string TokenType,
     DateTimeOffset ExpiresAtUtc,
-    UserInfoDto User
+    UserInfoDto User,
+    string? RefreshToken = null,
+    DateTimeOffset? RefreshTokenExpiresAtUtc = null
+);
+
+public record RefreshTokenRequest(
+    [param: Required, MinLength(16), MaxLength(512)] string RefreshToken
+);
+
+public record LogoutRequest(
+    [param: MaxLength(512)] string? RefreshToken = null
 );
 
 public record UserInfoDto(

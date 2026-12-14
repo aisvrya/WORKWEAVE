@@ -1,8 +1,10 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Asp.Versioning;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Identity;
@@ -10,6 +12,8 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
+using Serilog;
+using Serilog.Events;
 using WorkWeave.API.Auth;
 using WorkWeave.API.Auth.Services;
 using WorkWeave.API.Cli;
@@ -37,9 +41,29 @@ var builderArgs = args
 
 var builder = WebApplication.CreateBuilder(builderArgs);
 
+builder.Services.AddSerilog((services, lc) => lc
+    .ReadFrom.Configuration(builder.Configuration)
+    .ReadFrom.Services(services)
+    .MinimumLevel.Information()
+    .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
+    .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
+    .Enrich.FromLogContext()
+    .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj}{NewLine}{Exception}"));
+
 builder.Services.AddControllersWithViews()
     .AddJsonOptions(options =>
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddApiVersioning(options =>
+    {
+        options.DefaultApiVersion = new ApiVersion(1, 0);
+        options.AssumeDefaultVersionWhenUnspecified = true;
+        options.ReportApiVersions = true;
+        options.ApiVersionReader = ApiVersionReader.Combine(
+            new UrlSegmentApiVersionReader(),
+            new HeaderApiVersionReader("X-Api-Version"),
+            new QueryStringApiVersionReader("api-version"));
+    })
+    .AddMvc();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
@@ -113,6 +137,31 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             RoleClaimType = ClaimTypes.Role,
             NameClaimType = ClaimTypes.NameIdentifier
         };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var rawUserId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier)
+                    ?? context.Principal?.FindFirstValue(JwtRegisteredClaimNames.Sub);
+
+                if (!Guid.TryParse(rawUserId, out var userId) || userId == Guid.Empty)
+                {
+                    context.Fail("Invalid user identifier claim.");
+                    return;
+                }
+
+                var dbContext = context.HttpContext.RequestServices.GetRequiredService<WorkWeaveDbContext>();
+                var isActiveUser = await dbContext.Users
+                    .AsNoTracking()
+                    .AnyAsync(u => u.Id == userId && u.IsActive, context.HttpContext.RequestAborted);
+
+                if (!isActiveUser)
+                {
+                    context.Fail("Authenticated user account is inactive or no longer exists.");
+                }
+            }
+        };
     });
 
 builder.Services.AddAuthorization(options =>
@@ -162,8 +211,19 @@ if (!hasValidSigningKey)
 }
 
 app.UseExceptionHandler();
+app.UseSerilogRequestLogging(options =>
+{
+    options.MessageTemplate = "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms";
+    options.EnrichDiagnosticContext = (diagnosticContext, httpContext) =>
+    {
+        diagnosticContext.Set("TraceIdentifier", httpContext.TraceIdentifier);
+    };
+});
 
-if (app.Environment.IsDevelopment())
+var isOpenApiEnabled = app.Environment.IsDevelopment()
+    || builder.Configuration.GetValue<bool>("OpenApi:Enabled");
+
+if (isOpenApiEnabled)
 {
     app.MapOpenApi();
     app.UseSwaggerUI(options =>
@@ -171,6 +231,10 @@ if (app.Environment.IsDevelopment())
         options.SwaggerEndpoint("/openapi/v1.json", "WorkWeave API v1");
         options.DisplayRequestDuration();
     });
+}
+
+if (app.Environment.IsDevelopment())
+{
     app.UseCors(AngularDevCorsPolicy);
 }
 else

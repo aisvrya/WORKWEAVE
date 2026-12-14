@@ -166,6 +166,64 @@ public class WeaveAiWorkflowGeneratorTests
     }
 
     [Fact]
+    public async Task GeminiProvider_HandlesBooleanAndNumericDefaultValuesAndThoughtParts()
+    {
+        var rawJson = """
+            {
+              "code": "VENDOR_ONBOARD",
+              "name": "Vendor Onboarding",
+              "description": "Vendor check",
+              "category": "Procurement",
+              "defaultSlaMinutes": 1440,
+              "changeNotes": "Draft",
+              "formFields": [
+                { "key": "passed", "label": "Passed", "type": "boolean", "validation": { "required": true }, "defaultValue": false },
+                { "key": "tierScore", "label": "Score", "type": "number", "validation": { "required": false }, "defaultValue": 100 }
+              ],
+              "steps": [
+                { "stepKey": "start", "name": "Start", "stepType": "Start", "sequenceOrder": 1, "requiresApproval": false, "allowRejection": false },
+                { "stepKey": "end", "name": "End", "stepType": "End", "sequenceOrder": 2, "requiresApproval": false, "allowRejection": false }
+              ],
+              "transitions": [
+                { "fromStepKey": "start", "toStepKey": "end", "triggerType": "Sequential", "priority": 1, "isDefault": true }
+              ]
+            }
+            """;
+
+        var envelope = JsonSerializer.Serialize(new
+        {
+            candidates = new[]
+            {
+                new
+                {
+                    content = new
+                    {
+                        parts = new object[]
+                        {
+                            new { thought = true, text = "internal reasoning" },
+                            new { text = rawJson }
+                        }
+                    }
+                }
+            }
+        });
+
+        var provider = new GeminiAiWorkflowProvider(
+            new StubHttpClientFactory(new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(envelope, Encoding.UTF8, "application/json")
+            })),
+            Options.Create(new WeaveAiOptions { Provider = WeaveAiProviders.Gemini, ApiKey = "key", Model = "gemini-3.5-flash-lite" }),
+            NullLogger<GeminiAiWorkflowProvider>.Instance);
+
+        var spec = await provider.GenerateWorkflowSpecAsync(
+            new AiWorkflowGenerationContext("Vendor onboarding workflow", null, null, null, ["Admin", "Approver", "Employee"]));
+
+        Assert.Equal("false", spec.FormFields[0].DefaultValue);
+        Assert.Equal("100", spec.FormFields[1].DefaultValue);
+    }
+
+    [Fact]
     public async Task GeminiProvider_ErrorsDoNotExposeApiKeyAndClassifyFailuresCleanly()
     {
         const string secretKey = "GEMINI_SECRET_KEY_VALUE_12345";

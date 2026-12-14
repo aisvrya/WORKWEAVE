@@ -4,7 +4,7 @@
 
 .employee-grid {
   display: grid;
-  grid-template-columns: 1.6fr 1fr;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
   gap: 18px;
   align-items: start;
   margin-bottom: 20px;
@@ -183,12 +183,18 @@
 
 @media (max-width: 1024px) {
   .employee-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 680px) {
   .dynamic-row {
     grid-template-columns: 1fr;
+  }
+
+  .filter-group,
+  .search-input,
+  .status-select {
+    width: 100%;
   }
 }

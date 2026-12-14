@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { catchError, finalize, forkJoin, of } from 'rxjs';
 import { AnalyticsOverview } from '../../core/models/analytics.models';
@@ -12,12 +12,15 @@ import { WorkflowsApiService } from '../../core/services/workflows-api.service';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../shared/components/error-banner/error-banner.component';
 import { LoadingStateComponent } from '../../shared/components/loading-state/loading-state.component';
+import { SectionCardComponent } from '../../shared/components/section-card/section-card.component';
 import { StatCardComponent } from '../../shared/components/stat-card/stat-card.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
+import { HighlightStatusDirective } from '../../shared/directives/highlight-status.directive';
 
 @Component({
   selector: 'app-admin-overview',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DatePipe,
     RouterLink,
@@ -25,7 +28,9 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
     StatusBadgeComponent,
     LoadingStateComponent,
     EmptyStateComponent,
-    ErrorBannerComponent
+    ErrorBannerComponent,
+    SectionCardComponent,
+    HighlightStatusDirective
   ],
   templateUrl: './admin-overview.component.html',
   styleUrl: './admin-overview.component.css'
