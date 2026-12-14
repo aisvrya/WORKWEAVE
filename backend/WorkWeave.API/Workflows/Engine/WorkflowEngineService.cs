@@ -4,8 +4,10 @@ using Microsoft.Extensions.Options;
 using WorkWeave.API.Domain.Constants;
 using WorkWeave.API.Domain.Entities;
 using WorkWeave.API.Domain.Enums;
+using WorkWeave.API.Workflows.Attachments;
 using WorkWeave.API.Workflows.Extensions;
 using WorkWeave.API.Workflows.Models;
+using WorkWeave.API.Workflows.Notifications;
 using WorkWeave.API.Workflows.Validation;
 
 namespace WorkWeave.API.Workflows.Engine;
@@ -14,7 +16,9 @@ public class WorkflowEngineService(
     IWorkflowExecutionStore store,
     ITransitionResolver transitionResolver,
     IOptions<WorkflowEngineOptions> engineOptions,
-    ILogger<WorkflowEngineService> logger) : IWorkflowEngineService
+    ILogger<WorkflowEngineService> logger,
+    IWorkflowNotificationService? notificationService = null,
+    IAttachmentService? attachmentService = null) : IWorkflowEngineService
 {
     private readonly int _maxStepsPerExecution = engineOptions.Value.MaxStepsPerExecution > 0
         ? engineOptions.Value.MaxStepsPerExecution
@@ -79,10 +83,14 @@ public class WorkflowEngineService(
         var executedSteps = new List<StepExecution>();
         var auditEvents = new List<WorkflowEventLog>();
         WorkflowInstance instance = null!;
+        var combinedAttachmentIds = CombineAttachmentIds(request.AttachmentIds, inputJson, startFormFields);
+        EngineServiceResult<WorkflowInstanceDetailDto>? attachmentFailure = null;
 
-        await store.ExecuteInTransactionAsync(async ct =>
+        try
         {
-            var now = DateTimeOffset.UtcNow;
+            await store.ExecuteInTransactionAsync(async ct =>
+            {
+                var now = DateTimeOffset.UtcNow;
 
             instance = new WorkflowInstance
             {
@@ -132,7 +140,30 @@ public class WorkflowEngineService(
                 directRejectionOutcome: false);
 
             await store.SaveChangesAsync(ct);
-        }, cancellationToken);
+
+                if (attachmentService is not null && combinedAttachmentIds.Count > 0)
+                {
+                    var attachResult = await attachmentService.AttachTemporaryFilesAsync(
+                        instance.Id, combinedAttachmentIds, 1, actorUserId, ct);
+                    if (!attachResult.Succeeded)
+                    {
+                        attachmentFailure = EngineServiceResult<WorkflowInstanceDetailDto>.Fail(
+                            attachResult.FailureReason,
+                            attachResult.ErrorMessage!);
+                        throw new AttachmentBindingAbortException();
+                    }
+                }
+            }, cancellationToken);
+        }
+        catch (AttachmentBindingAbortException) when (attachmentFailure is not null)
+        {
+            return attachmentFailure;
+        }
+
+        if (notificationService is not null)
+        {
+            await notificationService.TryEnqueuePostExecutionNotificationsAsync(instance.Id, cancellationToken);
+        }
 
         logger.LogInformation(
             "Workflow instance {InstanceId} for '{Code}' v{Version} reached status {Status}.",
@@ -608,10 +639,28 @@ public class WorkflowEngineService(
 
             await store.SaveChangesAsync(ct);
 
+            var combinedAttachmentIds = CombineAttachmentIds(request.AttachmentIds, effectiveRevisedJson, formFields);
+            if (attachmentService is not null && combinedAttachmentIds.Count > 0)
+            {
+                var attachResult = await attachmentService.AttachTemporaryFilesAsync(
+                    instance.Id, combinedAttachmentIds, waitingStepExecution.AttemptNumber + 1, actorUserId, ct);
+                if (!attachResult.Succeeded)
+                {
+                    earlyFailure = EngineServiceResult<WorkflowInstanceDetailDto>.Fail(
+                        attachResult.FailureReason,
+                        attachResult.ErrorMessage!);
+                    throw new AttachmentBindingAbortException();
+                }
+            }
+
                 workflowCode = instance.WorkflowDefinition.Code;
                 versionNumber = version.VersionNumber;
                 finalStatus = instance.Status;
             }, cancellationToken);
+        }
+        catch (AttachmentBindingAbortException) when (earlyFailure is not null)
+        {
+            return earlyFailure;
         }
         catch (Exception ex) when (ConcurrencyConflictClassifier.IsWorkflowConcurrencyConflict(ex))
         {
@@ -624,6 +673,11 @@ public class WorkflowEngineService(
         if (earlyFailure is not null)
         {
             return earlyFailure;
+        }
+
+        if (notificationService is not null)
+        {
+            await notificationService.TryEnqueuePostExecutionNotificationsAsync(instanceId, cancellationToken);
         }
 
         if (workflowCode is not null)
@@ -1124,5 +1178,31 @@ public class WorkflowEngineService(
             instance.LastUpdatedAtUtc,
             stepDtos,
             logDtos);
+    }
+
+    private static IReadOnlyList<Guid> CombineAttachmentIds(
+        IReadOnlyList<Guid>? explicitIds,
+        string? payloadJson,
+        IReadOnlyList<Ai.GeneratedFormFieldDto> formFields)
+    {
+        var set = new HashSet<Guid>();
+        if (explicitIds is not null)
+        {
+            foreach (var id in explicitIds)
+            {
+                if (id != Guid.Empty) set.Add(id);
+            }
+        }
+
+        foreach (var fieldId in FormPayloadValidator.ExtractFileAttachmentIds(payloadJson, formFields))
+        {
+            if (fieldId != Guid.Empty) set.Add(fieldId);
+        }
+
+        return set.ToList();
+    }
+
+    private sealed class AttachmentBindingAbortException : Exception
+    {
     }
 }

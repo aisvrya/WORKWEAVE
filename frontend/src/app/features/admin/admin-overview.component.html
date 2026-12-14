@@ -142,6 +142,10 @@
             <span>SLA Breach Rate</span>
             <strong>{{ data.summary.slaBreachPercentage }}%</strong>
           </div>
+          <div class="snapshot-row">
+            <span>Email Notifications (Sent / Pending / Failed)</span>
+            <strong>{{ outboxSentCount() }} / {{ outboxPendingCount() }} / {{ outboxFailedCount() }}</strong>
+          </div>
         </div>
       } @else {
         <p class="muted-note">Execution analytics will populate once workflow instances are run.</p>

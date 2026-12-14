@@ -370,6 +370,7 @@ describe('EmployeeDashboardComponent', () => {
     });
 
     fixture.detectChanges();
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/attachments/instances/inst-rev-1`).flush([]);
 
     const component = fixture.componentInstance;
     expect(fixture.nativeElement.textContent).toContain('Please shorten trip to 4 days.');

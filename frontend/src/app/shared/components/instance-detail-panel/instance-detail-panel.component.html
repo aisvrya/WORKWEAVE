@@ -66,6 +66,10 @@
       }
 
       <div class="sub-block">
+        <app-attachment-panel [instanceId]="inst.id" [readonly]="true" title="Request Attachments" />
+      </div>
+
+      <div class="sub-block">
         <h3>Step Execution History ({{ inst.stepExecutions.length }})</h3>
         <div class="ww-table-wrap">
           <table class="ww-table">

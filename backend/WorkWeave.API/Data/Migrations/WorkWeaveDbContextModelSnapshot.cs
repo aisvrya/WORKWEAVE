@@ -102,6 +102,92 @@ namespace WorkWeave.API.Data.Migrations
                     b.ToTable("HumanTasks", (string)null);
                 });
 
+            modelBuilder.Entity("WorkWeave.API.Domain.Entities.NotificationOutboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("EventKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("HtmlBody")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("HumanTaskId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset>("NextAttemptAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("NotificationType")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("nvarchar(48)");
+
+                    b.Property<string>("RecipientEmail")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid?>("RecipientUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("RetryCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("SentAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("TextBody")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("WorkflowInstanceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_NotificationOutboxMessages_EventKey");
+
+                    b.HasIndex("HumanTaskId");
+
+                    b.HasIndex("RecipientUserId");
+
+                    b.HasIndex("WorkflowInstanceId")
+                        .HasDatabaseName("IX_NotificationOutboxMessages_WorkflowInstanceId");
+
+                    b.HasIndex("Status", "NextAttemptAtUtc")
+                        .HasDatabaseName("IX_NotificationOutboxMessages_Status_NextAttemptAtUtc");
+
+                    b.ToTable("NotificationOutboxMessages", (string)null);
+                });
+
             modelBuilder.Entity("WorkWeave.API.Domain.Entities.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -295,6 +381,91 @@ namespace WorkWeave.API.Data.Migrations
                         .HasDatabaseName("IX_Users_IsActive_Department");
 
                     b.ToTable("Users", (string)null);
+                });
+
+            modelBuilder.Entity("WorkWeave.API.Domain.Entities.WorkflowAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("AttachedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("ExpiresAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FieldKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("FileExtension")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<DateTimeOffset?>("RemovedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("RevisionAttemptNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Sha256Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<string>("StoredFileName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<Guid>("UploadedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("WorkflowInstanceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoredFileName")
+                        .IsUnique()
+                        .HasDatabaseName("UX_WorkflowAttachments_StoredFileName");
+
+                    b.HasIndex("UploadedByUserId");
+
+                    b.HasIndex("Status", "ExpiresAtUtc")
+                        .HasDatabaseName("IX_WorkflowAttachments_Status_ExpiresAtUtc");
+
+                    b.HasIndex("WorkflowInstanceId", "IsDeleted")
+                        .HasDatabaseName("IX_WorkflowAttachments_Instance_IsDeleted");
+
+                    b.ToTable("WorkflowAttachments", (string)null);
                 });
 
             modelBuilder.Entity("WorkWeave.API.Domain.Entities.WorkflowDefinition", b =>
@@ -713,6 +884,30 @@ namespace WorkWeave.API.Data.Migrations
                     b.Navigation("WorkflowInstance");
                 });
 
+            modelBuilder.Entity("WorkWeave.API.Domain.Entities.NotificationOutboxMessage", b =>
+                {
+                    b.HasOne("WorkWeave.API.Domain.Entities.HumanTask", "HumanTask")
+                        .WithMany()
+                        .HasForeignKey("HumanTaskId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("WorkWeave.API.Domain.Entities.User", "RecipientUser")
+                        .WithMany()
+                        .HasForeignKey("RecipientUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("WorkWeave.API.Domain.Entities.WorkflowInstance", "WorkflowInstance")
+                        .WithMany()
+                        .HasForeignKey("WorkflowInstanceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("HumanTask");
+
+                    b.Navigation("RecipientUser");
+
+                    b.Navigation("WorkflowInstance");
+                });
+
             modelBuilder.Entity("WorkWeave.API.Domain.Entities.RefreshToken", b =>
                 {
                     b.HasOne("WorkWeave.API.Domain.Entities.User", "User")
@@ -766,6 +961,24 @@ namespace WorkWeave.API.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("WorkWeave.API.Domain.Entities.WorkflowAttachment", b =>
+                {
+                    b.HasOne("WorkWeave.API.Domain.Entities.User", "UploadedByUser")
+                        .WithMany()
+                        .HasForeignKey("UploadedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("WorkWeave.API.Domain.Entities.WorkflowInstance", "WorkflowInstance")
+                        .WithMany()
+                        .HasForeignKey("WorkflowInstanceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("UploadedByUser");
+
+                    b.Navigation("WorkflowInstance");
                 });
 
             modelBuilder.Entity("WorkWeave.API.Domain.Entities.WorkflowDefinition", b =>

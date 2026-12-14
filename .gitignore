@@ -3,6 +3,7 @@
 # =========================
 bin/
 obj/
+storage/
 [Dd]ebug/
 [Rr]elease/
 x64/

@@ -12,14 +12,16 @@ public record StartWorkflowInstanceRequest(
     string? CorrelationKey = null,
     WorkflowPriority Priority = WorkflowPriority.Normal,
     JsonElement? InputPayload = null,
-    string? InputPayloadJson = null
+    string? InputPayloadJson = null,
+    IReadOnlyList<Guid>? AttachmentIds = null
 );
 
 public record ReviseWorkflowInstanceRequest(
     JsonElement? InputPayload = null,
     string? InputPayloadJson = null,
     [param: MaxLength(2000)]
-    string? RevisionComment = null
+    string? RevisionComment = null,
+    IReadOnlyList<Guid>? AttachmentIds = null
 );
 
 public record RevisionContextDto(

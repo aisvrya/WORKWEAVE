@@ -24,6 +24,7 @@ import { LoadingStateComponent } from '../../shared/components/loading-state/loa
 import { StatCardComponent } from '../../shared/components/stat-card/stat-card.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { DurationPipe } from '../../shared/pipes/duration.pipe';
+import { SlaReportingSectionComponent } from './sla-reporting-section.component';
 
 interface StatusBarItem {
   label: string;
@@ -66,7 +67,8 @@ interface GraphLayout {
     StatusBadgeComponent,
     LoadingStateComponent,
     EmptyStateComponent,
-    ErrorBannerComponent
+    ErrorBannerComponent,
+    SlaReportingSectionComponent
   ],
   templateUrl: './pulse-dashboard.component.html',
   styleUrl: './pulse-dashboard.component.css'

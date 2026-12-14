@@ -126,5 +126,14 @@ jobs:
       - name: Production build
         run: npm run build
 
-      - name: Run Vitest unit tests
-        run: npm test -- --watch=false
+      - name: Run Vitest unit tests with coverage
+        run: npx ng test --watch=false --coverage
+
+      - name: Upload frontend Vitest coverage report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: frontend-coverage-report
+          path: frontend/coverage/workweave-ui/
+          retention-days: 14
+          if-no-files-found: error

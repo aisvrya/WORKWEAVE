@@ -75,8 +75,27 @@ describe('AdminOverviewComponent', () => {
       topBottlenecks: [],
       workflowBreakdowns: []
     });
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/notifications/outbox?limit=20`).flush([
+      {
+        id: 'msg-1',
+        eventKey: 'k-1',
+        notificationType: 'HumanTaskAssigned',
+        workflowInstanceId: null,
+        humanTaskId: null,
+        recipientEmail: 'app@w.local',
+        subject: 'Approval Required',
+        status: 'Sent',
+        retryCount: 0,
+        nextAttemptAtUtc: '2026-12-14T00:00:00Z',
+        sentAtUtc: '2026-12-14T00:00:05Z',
+        lastError: null,
+        createdAtUtc: '2026-12-14T00:00:00Z'
+      }
+    ]);
 
     fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Email Notifications');
+    expect(fixture.nativeElement.textContent).toContain('1 / 0 / 0');
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Configured Workflows');

@@ -6,4 +6,5 @@ public class AnalyticsOptions
 
     public int MaxInstancesForPathAnalysis { get; set; } = 500;
     public int MaxExecutionPathsReturned { get; set; } = 10;
+    public int UpcomingSlaWarningMinutes { get; set; } = 60;
 }

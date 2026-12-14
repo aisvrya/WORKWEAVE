@@ -118,6 +118,49 @@ public class AnalyticsController(IProcessIntelligenceService analyticsService) :
         return result.Succeeded ? Ok(result.Data) : MapFailureResult(result);
     }
 
+    [HttpGet("sla-report")]
+    [ProducesResponseType(typeof(AdvancedSlaReportDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> GetSlaReport(
+        [FromQuery] SlaReportFilterRequest filter,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCallerIdentity(out var actorUserId, out var actorRole))
+        {
+            return Unauthorized();
+        }
+
+        var slaService = HttpContext.RequestServices.GetRequiredService<ISlaReportingService>();
+        var result = await slaService.GetSlaReportAsync(filter, actorUserId, actorRole, cancellationToken: cancellationToken);
+        return result.Succeeded ? Ok(result.Data) : MapFailureResult(result);
+    }
+
+    [HttpGet("sla-report/export")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> ExportSlaReportCsv(
+        [FromQuery] SlaReportFilterRequest filter,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCallerIdentity(out var actorUserId, out var actorRole))
+        {
+            return Unauthorized();
+        }
+
+        var slaService = HttpContext.RequestServices.GetRequiredService<ISlaReportingService>();
+        var result = await slaService.GetSlaReportAsync(filter, actorUserId, actorRole, cancellationToken: cancellationToken);
+        if (!result.Succeeded || result.Data is null)
+        {
+            return MapFailureResult(result);
+        }
+
+        var csv = slaService.GenerateCsv(result.Data);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(csv);
+        return File(bytes, "text/csv; charset=utf-8", $"workweave-sla-report-{DateTimeOffset.UtcNow:yyyyMMdd}.csv");
+    }
+
     private bool TryGetCallerIdentity(out Guid userId, out string role)
     {
         var rawUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);

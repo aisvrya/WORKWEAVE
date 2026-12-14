@@ -199,6 +199,27 @@ describe('PulseDashboardComponent', () => {
       ]
     });
 
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/analytics/sla-report`).flush({
+      generatedAtUtc: '2026-12-14T12:00:00Z',
+      summary: {
+        totalTrackedTasks: 0,
+        finalizedTrackedTasks: 0,
+        completedWithinSlaCount: 0,
+        breachedTasksCount: 0,
+        currentlyOverdueCount: 0,
+        atRiskTasksCount: 0,
+        slaCompliancePercentage: 0,
+        averageOverdueDurationMs: null,
+        complianceDenominatorDefinition: 'CompletedWithinSlaCount / FinalizedTrackedTasks',
+        warningThresholdMinutes: 60
+      },
+      dailyTrends: [],
+      workflowPerformance: [],
+      approverPerformance: [],
+      taskDetails: [],
+      availableApprovers: []
+    });
+
     fixture.detectChanges();
     const component = fixture.componentInstance;
 
@@ -338,6 +359,26 @@ describe('PulseDashboardComponent', () => {
       ]
     });
     flushDetail('wf-1', 'EXPENSE', 'Expense Approval');
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/analytics/sla-report`).flush({
+      generatedAtUtc: '2026-12-14T12:00:00Z',
+      summary: {
+        totalTrackedTasks: 0,
+        finalizedTrackedTasks: 0,
+        completedWithinSlaCount: 0,
+        breachedTasksCount: 0,
+        currentlyOverdueCount: 0,
+        atRiskTasksCount: 0,
+        slaCompliancePercentage: 0,
+        averageOverdueDurationMs: null,
+        complianceDenominatorDefinition: 'CompletedWithinSlaCount / FinalizedTrackedTasks',
+        warningThresholdMinutes: 60
+      },
+      dailyTrends: [],
+      workflowPerformance: [],
+      approverPerformance: [],
+      taskDetails: [],
+      availableApprovers: []
+    });
     fixture.detectChanges();
 
     const component = fixture.componentInstance;

@@ -129,3 +129,97 @@ export interface WorkflowReworkReport {
   totalReworkExecutions: number;
   steps: StepRework[];
 }
+
+export type HumanTaskStatusFilter = 'Pending' | 'Claimed' | 'Approved' | 'Rejected' | 'Expired';
+export type SlaState = 'Overdue' | 'AtRisk' | 'Breached' | 'OnTrack' | 'Met';
+
+export interface SlaReportFilterParams {
+  workflowDefinitionId?: string;
+  approverUserId?: string;
+  taskStatus?: HumanTaskStatusFilter | '';
+  fromUtc?: string;
+  toUtc?: string;
+  warningThresholdMinutes?: number;
+}
+
+export interface SlaSummaryMetrics {
+  totalTrackedTasks: number;
+  finalizedTrackedTasks: number;
+  completedWithinSlaCount: number;
+  breachedTasksCount: number;
+  currentlyOverdueCount: number;
+  atRiskTasksCount: number;
+  slaCompliancePercentage: number;
+  averageOverdueDurationMs: number | null;
+  complianceDenominatorDefinition: string;
+  warningThresholdMinutes: number;
+}
+
+export interface SlaDailyTrend {
+  dateUtc: string;
+  trackedCount: number;
+  withinSlaCount: number;
+  breachedCount: number;
+  compliancePercentage: number;
+}
+
+export interface WorkflowSlaPerformance {
+  workflowDefinitionId: string;
+  workflowCode: string;
+  workflowName: string;
+  trackedTasks: number;
+  finalizedTasks: number;
+  withinSlaCount: number;
+  breachedCount: number;
+  overdueCount: number;
+  atRiskCount: number;
+  compliancePercentage: number;
+  averageOverdueDurationMs: number | null;
+}
+
+export interface ApproverOption {
+  userId: string;
+  fullName: string;
+  email: string;
+}
+
+export interface ApproverSlaPerformance {
+  approverUserId: string | null;
+  approverName: string;
+  approverEmail: string | null;
+  handledTasks: number;
+  finalizedTasks: number;
+  withinSlaCount: number;
+  breachedCount: number;
+  overdueCount: number;
+  compliancePercentage: number;
+  averageOverdueDurationMs: number | null;
+}
+
+export interface SlaTaskDetail {
+  taskId: string;
+  workflowInstanceId: string;
+  workflowCode: string;
+  workflowName: string;
+  taskTitle: string;
+  status: string;
+  assignedRoleName: string | null;
+  approverUserId: string | null;
+  approverName: string | null;
+  approverEmail: string | null;
+  dueAtUtc: string;
+  completedAtUtc: string | null;
+  slaState: SlaState;
+  overdueDurationMs: number | null;
+  attemptNumber: number;
+}
+
+export interface AdvancedSlaReport {
+  generatedAtUtc: string;
+  summary: SlaSummaryMetrics;
+  dailyTrends: SlaDailyTrend[];
+  workflowPerformance: WorkflowSlaPerformance[];
+  approverPerformance: ApproverSlaPerformance[];
+  taskDetails: SlaTaskDetail[];
+  availableApprovers: ApproverOption[];
+}
