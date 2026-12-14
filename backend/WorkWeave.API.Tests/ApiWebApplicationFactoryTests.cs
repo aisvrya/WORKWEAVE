@@ -174,14 +174,124 @@ public class ApiWebApplicationFactoryTests : IAsyncLifetime
         // 8. Analytics HTTP endpoints supported on SQLite + validation/not-found branches
         var bnResp = await appClient.GetAsync($"/api/analytics/workflows/{createdWf.Id}/bottlenecks");
         Assert.True(bnResp.IsSuccessStatusCode, $"Bottlenecks failed ({bnResp.StatusCode}): {await bnResp.Content.ReadAsStringAsync()}");
+        var bnData = await ReadJsonAsync<WorkWeave.API.Workflows.Analytics.WorkflowBottlenecksDto>(bnResp);
+        Assert.NotNull(bnData);
+        Assert.All(bnData!.Bottlenecks, b => Assert.Equal("HTTP-WF-01", b.WorkflowCode));
         Assert.Equal(HttpStatusCode.NotFound, (await appClient.GetAsync($"/api/analytics/workflows/{Guid.NewGuid()}/bottlenecks")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await appClient.GetAsync("/api/analytics/overview?fromUtc=2026-12-10T00:00:00Z&toUtc=2026-12-01T00:00:00Z")).StatusCode);
 
-        // 9. Admin status update & Swagger UI check
+        // 9. Admin status update revokes pre-issued JWT access immediately + Swagger UI check
         var createdUsers = await ReadJsonAsync<List<UserInfoDto>>(usersResp);
         var empId = createdUsers!.First(u => u.Email == "emp.http@workweave.local").Id;
         Assert.Equal(HttpStatusCode.OK, (await _client.PatchAsJsonAsync($"/api/users/{empId}/status", new UpdateUserStatusRequest(false))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await empClient.GetAsync("/api/workflows")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await empClient.PostAsJsonAsync("/api/instances", new StartWorkflowInstanceRequest(createdWf.Id))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/swagger/index.html")).StatusCode);
+    }
+
+    [Fact]
+    public async Task JwtAuthentication_RejectsDeactivatedAndDeletedUsersOnReadAndWrite_WhileAllowingActiveUsers()
+    {
+        var adminLogin = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest("admin@workweave.local", "IntegrationAdmin!Pass123"));
+        Assert.Equal(HttpStatusCode.OK, adminLogin.StatusCode);
+        var adminAuth = await ReadJsonAsync<LoginResponse>(adminLogin);
+
+        using var adminClient = _factory.CreateClient();
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth!.AccessToken);
+
+        // Create and publish simple workflow so Employee can submit instances
+        var wfResp = await adminClient.PostAsJsonAsync("/api/workflows", new CreateWorkflowRequest(
+            "JWT-ACTIVE-WF",
+            "JWT Active Check Workflow",
+            null,
+            "Security",
+            new CreateWorkflowVersionRequest(
+                "v1",
+                30,
+                [
+                    new CreateWorkflowStepRequest("start", "Start", null, WorkflowStepType.Start, 1, null, null, false, false, null, 0, 0),
+                    new CreateWorkflowStepRequest("end", "End", null, WorkflowStepType.End, 2, null, null, false, false, null, 100, 0)
+                ],
+                [new CreateWorkflowTransitionRequest("start", "end", null, TransitionTriggerType.Sequential, null, 1, true)])));
+        Assert.Equal(HttpStatusCode.Created, wfResp.StatusCode);
+        var wf = await ReadJsonAsync<WorkflowDefinitionDetailDto>(wfResp);
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.PostAsync($"/api/workflows/{wf!.Id}/versions/{wf.Versions[0].Id}/publish", null)).StatusCode);
+
+        // Create Employee user & authenticate while active
+        var empCreate = await adminClient.PostAsJsonAsync("/api/users", new CreateUserRequest(
+            "jwt.emp@workweave.local", "JWT Test Employee", "EmpPass!123", SystemRoles.Employee, "QA"));
+        Assert.Equal(HttpStatusCode.Created, empCreate.StatusCode);
+        var createdEmp = await ReadJsonAsync<UserInfoDto>(empCreate);
+
+        var empLogin = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest("jwt.emp@workweave.local", "EmpPass!123"));
+        Assert.Equal(HttpStatusCode.OK, empLogin.StatusCode);
+        var empAuth = await ReadJsonAsync<LoginResponse>(empLogin);
+
+        using var empClient = _factory.CreateClient();
+        empClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", empAuth!.AccessToken);
+
+        // Active user succeeds on read & write
+        Assert.Equal(HttpStatusCode.OK, (await empClient.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await empClient.GetAsync("/api/workflows")).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await empClient.PostAsJsonAsync("/api/instances", new StartWorkflowInstanceRequest(wf.Id))).StatusCode);
+
+        // Deactivate user -> previously issued JWT immediately rejected on read & write
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.PatchAsJsonAsync($"/api/users/{createdEmp!.Id}/status", new UpdateUserStatusRequest(false))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await empClient.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await empClient.GetAsync("/api/workflows")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await empClient.PostAsJsonAsync("/api/instances", new StartWorkflowInstanceRequest(wf.Id))).StatusCode);
+
+        // Reactivate user -> active user & admin continue working normally
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.PatchAsJsonAsync($"/api/users/{createdEmp.Id}/status", new UpdateUserStatusRequest(true))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await empClient.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.GetAsync("/api/auth/me")).StatusCode);
+
+        // Deleted user (without restricting FK references) -> previously issued JWT rejected on read & write
+        var delCreate = await adminClient.PostAsJsonAsync("/api/users", new CreateUserRequest(
+            "jwt.deleted@workweave.local", "JWT Deleted Employee", "EmpPass!123", SystemRoles.Employee, "QA"));
+        Assert.Equal(HttpStatusCode.Created, delCreate.StatusCode);
+        var createdDel = await ReadJsonAsync<UserInfoDto>(delCreate);
+
+        var delLogin = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest("jwt.deleted@workweave.local", "EmpPass!123"));
+        Assert.Equal(HttpStatusCode.OK, delLogin.StatusCode);
+        var delAuth = await ReadJsonAsync<LoginResponse>(delLogin);
+
+        using var delClient = _factory.CreateClient();
+        delClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", delAuth!.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, (await delClient.GetAsync("/api/auth/me")).StatusCode);
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var ctx = scope.ServiceProvider.GetRequiredService<WorkWeaveDbContext>();
+            var userEntity = await ctx.Users.FirstAsync(u => u.Id == createdDel!.Id);
+            ctx.Users.Remove(userEntity);
+            await ctx.SaveChangesAsync();
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await delClient.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await delClient.PostAsJsonAsync("/api/instances", new StartWorkflowInstanceRequest(wf.Id))).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(true, HttpStatusCode.OK)]
+    [InlineData(false, HttpStatusCode.NotFound)]
+    public async Task ProductionEnvironment_HonorsOpenApiEnabledConfigurationFlag(
+        bool openApiEnabled,
+        HttpStatusCode expectedStatus)
+    {
+        await using var prodFactory = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Production");
+            builder.UseSetting("OpenApi:Enabled", openApiEnabled.ToString());
+        });
+
+        using var prodClient = prodFactory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false
+        });
+
+        Assert.Equal(expectedStatus, (await prodClient.GetAsync("/openapi/v1.json")).StatusCode);
+        Assert.Equal(expectedStatus, (await prodClient.GetAsync("/swagger/index.html")).StatusCode);
     }
 
     private static async Task<T?> ReadJsonAsync<T>(HttpResponseMessage response)

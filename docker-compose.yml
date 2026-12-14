@@ -38,6 +38,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Production}"
       ASPNETCORE_HTTP_PORTS: "8080"
+      OpenApi__Enabled: "${OpenApi__Enabled:-true}"
       ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=${MSSQL_DATABASE:-WorkWeaveDb};User Id=${MSSQL_USER:-sa};Password=${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD must be set in .env or environment};TrustServerCertificate=True;Encrypt=Optional;"
       Jwt__Issuer: "${Jwt__Issuer:-WorkWeave.API}"
       Jwt__Audience: "${Jwt__Audience:-WorkWeave.Client}"
@@ -49,7 +50,7 @@ services:
       SeedAdmin__Department: "${SeedAdmin__Department:-Platform Administration}"
       Cors__AllowedOrigins__0: "http://localhost:${FRONTEND_PORT:-4200}"
       WeaveAi__Provider: "${WeaveAi__Provider:-LocalHeuristic}"
-      WeaveAi__Model: "${WeaveAi__Model:-gemini-2.5-flash}"
+      WeaveAi__Model: "${WeaveAi__Model:-gemini-3.5-flash-lite}"
       WeaveAi__ApiKey: "${WeaveAi__ApiKey:-}"
       WeaveAi__Endpoint: "${WeaveAi__Endpoint:-}"
       WeaveAi__TimeoutSeconds: "${WeaveAi__TimeoutSeconds:-30}"

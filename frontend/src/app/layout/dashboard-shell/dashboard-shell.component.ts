@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, ElementRef, HostListener, inject, signal, viewChild } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
@@ -20,6 +20,9 @@ interface NavItem {
 })
 export class DashboardShellComponent {
   private readonly authService = inject(AuthService);
+
+  private readonly menuToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('menuToggleBtn');
+  private readonly closeNavBtn = viewChild<ElementRef<HTMLButtonElement>>('closeNavBtn');
 
   readonly user = this.authService.currentUser;
   readonly mobileNavOpen = signal(false);
@@ -76,12 +79,40 @@ export class DashboardShellComponent {
     return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
   });
 
-  toggleMobileNav(): void {
-    this.mobileNavOpen.update((open) => !open);
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.mobileNavOpen()) {
+      this.closeMobileNav(true);
+    }
   }
 
-  closeMobileNav(): void {
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    if (typeof window !== 'undefined' && window.innerWidth > 900 && this.mobileNavOpen()) {
+      this.mobileNavOpen.set(false);
+    }
+  }
+
+  toggleMobileNav(): void {
+    if (this.mobileNavOpen()) {
+      this.closeMobileNav(true);
+      return;
+    }
+
+    this.mobileNavOpen.set(true);
+    queueMicrotask(() => {
+      this.closeNavBtn()?.nativeElement.focus();
+    });
+  }
+
+  closeMobileNav(restoreFocus = false): void {
+    const wasOpen = this.mobileNavOpen();
     this.mobileNavOpen.set(false);
+    if (wasOpen && restoreFocus) {
+      queueMicrotask(() => {
+        this.menuToggleBtn()?.nativeElement.focus();
+      });
+    }
   }
 
   logout(): void {

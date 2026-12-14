@@ -1,15 +1,29 @@
 <div class="shell">
   @if (mobileNavOpen()) {
-    <div class="backdrop" (click)="closeMobileNav()"></div>
+    <div class="backdrop" aria-hidden="true" (click)="closeMobileNav(true)"></div>
   }
 
-  <aside class="sidebar" [class.open]="mobileNavOpen()">
+  <aside
+    id="primary-sidebar-nav"
+    class="sidebar"
+    [class.open]="mobileNavOpen()"
+    aria-label="Primary navigation"
+  >
     <div class="brand">
       <div class="brand-mark">W</div>
-      <div>
+      <div class="brand-copy">
         <div class="brand-name">WORKWEAVE</div>
         <div class="brand-tag">Process Intelligence</div>
       </div>
+      <button
+        #closeNavBtn
+        type="button"
+        class="sidebar-close-btn"
+        aria-label="Close navigation menu"
+        (click)="closeMobileNav(true)"
+      >
+        ✕
+      </button>
     </div>
 
     <nav class="nav-list" aria-label="Main navigation">
@@ -19,9 +33,9 @@
           [routerLink]="item.route"
           routerLinkActive="active"
           [routerLinkActiveOptions]="{ exact: item.exact }"
-          (click)="closeMobileNav()"
+          (click)="closeMobileNav(false)"
         >
-          <span class="nav-icon">{{ item.icon }}</span>
+          <span class="nav-icon" aria-hidden="true">{{ item.icon }}</span>
           <span>{{ item.label }}</span>
         </a>
       }
@@ -32,13 +46,20 @@
     </div>
   </aside>
 
-  <div class="main-area">
+  <div
+    class="main-area"
+    [attr.inert]="mobileNavOpen() ? '' : null"
+    [attr.aria-hidden]="mobileNavOpen() ? 'true' : null"
+  >
     <header class="topbar">
       <div class="topbar-left">
         <button
+          #menuToggleBtn
           type="button"
           class="menu-btn"
-          aria-label="Toggle navigation"
+          aria-label="Open navigation menu"
+          aria-controls="primary-sidebar-nav"
+          [attr.aria-expanded]="mobileNavOpen()"
           (click)="toggleMobileNav()"
         >
           ☰
@@ -48,9 +69,9 @@
 
       @if (user(); as currentUser) {
         <div class="user-panel">
-          <div class="avatar">{{ userInitials() }}</div>
+          <div class="avatar" aria-hidden="true">{{ userInitials() }}</div>
           <div class="user-meta">
-            <div class="user-name">{{ currentUser.fullName }}</div>
+            <div class="user-name" [attr.title]="currentUser.fullName">{{ currentUser.fullName }}</div>
             <div class="user-sub">
               <span>{{ currentUser.email }}</span>
               @if (currentUser.department) {
@@ -58,8 +79,8 @@
               }
             </div>
           </div>
-          <app-status-badge [label]="currentUser.role" />
-          <button type="button" class="ww-btn ww-btn-secondary ww-btn-sm" (click)="logout()">
+          <app-status-badge class="role-pill-wrap" [label]="currentUser.role" />
+          <button type="button" class="ww-btn ww-btn-secondary ww-btn-sm signout-btn" (click)="logout()">
             Sign out
           </button>
         </div>

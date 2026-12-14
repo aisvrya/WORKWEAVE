@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { finalize, forkJoin } from 'rxjs';
 import {
@@ -23,6 +23,7 @@ import { ErrorBannerComponent } from '../../shared/components/error-banner/error
 import { LoadingStateComponent } from '../../shared/components/loading-state/loading-state.component';
 import { StatCardComponent } from '../../shared/components/stat-card/stat-card.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
+import { DurationPipe } from '../../shared/pipes/duration.pipe';
 
 interface StatusBarItem {
   label: string;
@@ -56,8 +57,10 @@ interface GraphLayout {
 @Component({
   selector: 'app-pulse-dashboard',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DecimalPipe,
+    DurationPipe,
     ReactiveFormsModule,
     StatCardComponent,
     StatusBadgeComponent,
@@ -90,10 +93,12 @@ export class PulseDashboardComponent implements OnInit {
     toUtc: [''],
     status: ['']
   });
+  readonly deepDiveWorkflowControl = this.fb.nonNullable.control('');
 
   readonly workflows = signal<WorkflowDefinitionSummary[]>([]);
   readonly overview = signal<AnalyticsOverview | null>(null);
   readonly selectedWorkflowId = signal<string>('');
+  readonly graphViewMode = signal<'fit' | 'actual'>('fit');
   readonly workflowAnalytics = signal<WorkflowDetailAnalytics | null>(null);
   readonly workflowBottlenecks = signal<WorkflowBottlenecks | null>(null);
   readonly workflowProcessGraph = signal<ProcessGraph | null>(null);
@@ -182,12 +187,11 @@ export class PulseDashboardComponent implements OnInit {
           this.workflows.set(workflows);
           this.overview.set(overview);
 
-          const preferredWorkflowId =
-            filter.workflowDefinitionId ||
-            this.selectedWorkflowId() ||
-            overview.workflowBreakdowns[0]?.workflowDefinitionId ||
-            workflows[0]?.id ||
-            '';
+          const preferredWorkflowId = this.resolveTargetWorkflowId(
+            filter.workflowDefinitionId,
+            overview,
+            workflows
+          );
 
           if (preferredWorkflowId) {
             this.selectWorkflow(preferredWorkflowId, false);
@@ -216,12 +220,11 @@ export class PulseDashboardComponent implements OnInit {
       .subscribe({
         next: (overview) => {
           this.overview.set(overview);
-          const targetWorkflowId =
-            filter.workflowDefinitionId ||
-            this.selectedWorkflowId() ||
-            overview.workflowBreakdowns[0]?.workflowDefinitionId ||
-            this.workflows()[0]?.id ||
-            '';
+          const targetWorkflowId = this.resolveTargetWorkflowId(
+            filter.workflowDefinitionId,
+            overview,
+            this.workflows()
+          );
 
           if (targetWorkflowId) {
             this.selectWorkflow(targetWorkflowId, false);
@@ -257,6 +260,7 @@ export class PulseDashboardComponent implements OnInit {
 
   selectWorkflow(workflowId: string, syncFilterIfScoped = false): void {
     this.selectedWorkflowId.set(workflowId);
+    this.deepDiveWorkflowControl.setValue(workflowId, { emitEvent: false });
     if (syncFilterIfScoped && this.filterForm.controls.workflowDefinitionId.value) {
       this.filterForm.controls.workflowDefinitionId.setValue(workflowId);
     }
@@ -326,8 +330,28 @@ export class PulseDashboardComponent implements OnInit {
     return text.length > maxLen ? `${text.slice(0, maxLen - 1)}…` : text;
   }
 
+  setGraphViewMode(mode: 'fit' | 'actual'): void {
+    this.graphViewMode.set(mode);
+  }
+
+  private resolveTargetWorkflowId(
+    filterWorkflowId: string | undefined,
+    overview: AnalyticsOverview,
+    workflows: WorkflowDefinitionSummary[]
+  ): string {
+    const availableIds = new Set(workflows.map((w) => w.id));
+    const candidates = [
+      filterWorkflowId,
+      this.selectedWorkflowId(),
+      overview.workflowBreakdowns[0]?.workflowDefinitionId,
+      workflows[0]?.id
+    ];
+    return candidates.find((id): id is string => Boolean(id && availableIds.has(id))) ?? '';
+  }
+
   private clearWorkflowDetail(): void {
     this.selectedWorkflowId.set('');
+    this.deepDiveWorkflowControl.setValue('', { emitEvent: false });
     this.workflowAnalytics.set(null);
     this.workflowBottlenecks.set(null);
     this.workflowProcessGraph.set(null);

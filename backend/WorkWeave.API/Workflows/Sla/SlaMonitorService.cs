@@ -50,7 +50,9 @@ public class SlaMonitorService(
     {
         var processed = false;
 
-        await store.ExecuteInTransactionAsync(async ct =>
+        try
+        {
+            await store.ExecuteInTransactionAsync(async ct =>
         {
             var task = await store.GetTrackedHumanTaskForActionAsync(taskId, ct);
             if (task is null)
@@ -132,10 +134,16 @@ public class SlaMonitorService(
             await store.SaveChangesAsync(ct);
             processed = true;
 
-            logger.LogWarning(
-                "SLA breached for task {TaskId} (instance {InstanceId}, step '{StepKey}'). OnTimeoutExecuted={HasTimeout}.",
-                task.Id, instance.Id, step.StepKey, timeoutTransition is not null);
-        }, cancellationToken);
+                logger.LogWarning(
+                    "SLA breached for task {TaskId} (instance {InstanceId}, step '{StepKey}'). OnTimeoutExecuted={HasTimeout}.",
+                    task.Id, instance.Id, step.StepKey, timeoutTransition is not null);
+            }, cancellationToken);
+        }
+        catch (Exception ex) when (ConcurrencyConflictClassifier.IsWorkflowConcurrencyConflict(ex))
+        {
+            logger.LogInformation(ex, "SLA processing skipped for task {TaskId} because it was updated concurrently.", taskId);
+            return false;
+        }
 
         return processed;
     }

@@ -107,11 +107,14 @@ public class ProcessIntelligenceServiceTests
         Assert.Contains(wfAnalytics.FrequentPaths, p => p.Path == "start -> validate -> approval -> end");
         Assert.Contains(wfAnalytics.FrequentPaths, p => p.Path == "start -> validate -> approval -> rework -> approval -> end");
 
-        // Bottlenecks ranking (approval avg 400ms must be #1 slowest)
+        // Bottlenecks ranking (approval avg 400ms must be #1 slowest) + WorkflowCode populated
         var bottlenecksResult = await analytics.GetWorkflowBottlenecksAsync(
             invoiceWf.Id, new AnalyticsFilterRequest(), _adminId, SystemRoles.Admin);
         Assert.True(bottlenecksResult.Succeeded);
-        var topBottleneck = bottlenecksResult.Data!.Bottlenecks[0];
+        Assert.Equal(invoiceWf.Code, bottlenecksResult.Data!.WorkflowCode);
+        Assert.All(bottlenecksResult.Data.Bottlenecks, b => Assert.Equal(invoiceWf.Code, b.WorkflowCode));
+        Assert.All(wfAnalytics.StepMetrics, s => Assert.Equal(invoiceWf.Code, s.WorkflowCode));
+        var topBottleneck = bottlenecksResult.Data.Bottlenecks[0];
         Assert.Equal(1, topBottleneck.Rank);
         Assert.Equal("approval", topBottleneck.StepKey);
         Assert.Equal(333.33, topBottleneck.AverageDurationMs);

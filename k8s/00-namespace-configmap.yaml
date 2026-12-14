@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: workweave
+  labels:
+    app.kubernetes.io/part-of: workweave
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: workweave-config
+  namespace: workweave
+data:
+  ASPNETCORE_ENVIRONMENT: "Production"
+  ASPNETCORE_URLS: "http://+:8080"
+  OpenApi__Enabled: "true"
+  Jwt__Issuer: "WorkWeave.API"
+  Jwt__Audience: "WorkWeave.Client"
+  WeaveAi__Provider: "Gemini"
+  WeaveAi__Model: "gemini-2.5-flash"
+  WeaveAi__AllowLocalFallback: "true"

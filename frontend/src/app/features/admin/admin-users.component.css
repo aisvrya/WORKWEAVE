@@ -20,15 +20,26 @@
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  flex: 1;
+  flex: 1 1 240px;
+  min-width: 0;
 }
 
 .search-input {
   max-width: 300px;
+  min-width: 0;
 }
 
 .role-select {
   max-width: 170px;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .search-input,
+  .role-select {
+    max-width: 100%;
+    width: 100%;
+  }
 }
 
 .count-label {

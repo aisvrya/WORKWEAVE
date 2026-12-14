@@ -377,4 +377,153 @@ describe('AdminWorkflowEditorComponent', () => {
     });
     httpMock.expectOne(`${environment.apiBaseUrl}/api/auth/roles`).flush([]);
   });
+
+  it('commits non-empty From StepKey in starter graph and requires confirmation before publishing draft', () => {
+    setupTestBed('new');
+    const createFixture = TestBed.createComponent(AdminWorkflowEditorComponent);
+    createFixture.detectChanges();
+
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/auth/roles`).flush([
+      { id: 'role-app', name: 'Approver', description: null }
+    ]);
+    createFixture.detectChanges();
+
+    const trFromInput = createFixture.nativeElement.querySelector('#tr-from-0') as HTMLInputElement;
+    expect(trFromInput).toBeTruthy();
+    expect(trFromInput.value).toBe('start');
+    expect(createFixture.componentInstance.transitionsArray.at(0).get('fromStepKey')?.value).toBe('start');
+
+    TestBed.resetTestingModule();
+    setupTestBed('wf-draft');
+    const editFixture = TestBed.createComponent(AdminWorkflowEditorComponent);
+    editFixture.detectChanges();
+
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/workflows/wf-draft`).flush({
+      id: 'wf-draft',
+      code: 'TRAVEL_REQ',
+      name: 'Travel Request',
+      description: null,
+      category: 'Operations',
+      isActive: true,
+      createdByUserId: 'admin-1',
+      createdAtUtc: '2026-12-09T00:00:00Z',
+      updatedAtUtc: null,
+      versions: [
+        {
+          id: 'ver-1',
+          workflowDefinitionId: 'wf-draft',
+          versionNumber: 1,
+          status: 'Draft',
+          changeNotes: 'Initial',
+          defaultSlaMinutes: 60,
+          createdByUserId: 'admin-1',
+          createdAtUtc: '2026-12-09T00:00:00Z',
+          publishedAtUtc: null,
+          archivedAtUtc: null,
+          steps: [
+            {
+              id: 's-1',
+              stepKey: 'start',
+              name: 'Start',
+              description: null,
+              stepType: 'Start',
+              sequenceOrder: 1,
+              assignedRoleId: null,
+              assignedRoleName: null,
+              slaMinutes: null,
+              requiresApproval: false,
+              allowRejection: false,
+              configurationJson: null,
+              positionX: 0,
+              positionY: 0,
+              createdAtUtc: '2026-12-09T00:00:00Z'
+            },
+            {
+              id: 's-2',
+              stepKey: 'end',
+              name: 'End',
+              description: null,
+              stepType: 'End',
+              sequenceOrder: 2,
+              assignedRoleId: null,
+              assignedRoleName: null,
+              slaMinutes: null,
+              requiresApproval: false,
+              allowRejection: false,
+              configurationJson: null,
+              positionX: 220,
+              positionY: 0,
+              createdAtUtc: '2026-12-09T00:00:00Z'
+            }
+          ],
+          transitions: [
+            {
+              id: 't-1',
+              fromStepId: 's-1',
+              fromStepKey: 'start',
+              toStepId: 's-2',
+              toStepKey: 'end',
+              name: 'Finish',
+              triggerType: 'Sequential',
+              conditionExpression: null,
+              priority: 1,
+              isDefault: true,
+              createdAtUtc: '2026-12-09T00:00:00Z'
+            }
+          ]
+        }
+      ]
+    });
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/auth/roles`).flush([]);
+    editFixture.detectChanges();
+
+    editFixture.componentInstance.requestPublishSelectedDraft();
+    editFixture.detectChanges();
+
+    const dialog = editFixture.nativeElement.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog).toBeTruthy();
+    expect(dialog.textContent).toContain('Travel Request (TRAVEL_REQ) — v1');
+    httpMock.expectNone(`${environment.apiBaseUrl}/api/workflows/wf-draft/versions/ver-1/publish`);
+
+    editFixture.componentInstance.cancelPublishDraft();
+    editFixture.detectChanges();
+    expect(editFixture.nativeElement.querySelector('[role="dialog"]')).toBeNull();
+
+    editFixture.componentInstance.requestPublishSelectedDraft();
+    editFixture.detectChanges();
+    editFixture.componentInstance.confirmPublishSelectedDraft();
+    editFixture.detectChanges();
+
+    const publishReq = httpMock.expectOne(
+      `${environment.apiBaseUrl}/api/workflows/wf-draft/versions/ver-1/publish`
+    );
+    expect(publishReq.request.method).toBe('POST');
+    publishReq.flush({
+      id: 'ver-1',
+      workflowDefinitionId: 'wf-draft',
+      versionNumber: 1,
+      status: 'Published',
+      changeNotes: 'Initial',
+      defaultSlaMinutes: 60,
+      createdByUserId: 'admin-1',
+      createdAtUtc: '2026-12-09T00:00:00Z',
+      publishedAtUtc: '2026-12-09T00:05:00Z',
+      archivedAtUtc: null,
+      steps: [],
+      transitions: []
+    });
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/workflows/wf-draft`).flush({
+      id: 'wf-draft',
+      code: 'TRAVEL_REQ',
+      name: 'Travel Request',
+      description: null,
+      category: 'Operations',
+      isActive: true,
+      createdByUserId: 'admin-1',
+      createdAtUtc: '2026-12-09T00:00:00Z',
+      updatedAtUtc: null,
+      versions: []
+    });
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/auth/roles`).flush([]);
+  });
 });

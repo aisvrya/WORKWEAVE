@@ -39,4 +39,5 @@ public class User
     public ICollection<HumanTask> AssignedHumanTasks { get; set; } = new List<HumanTask>();
     public ICollection<HumanTask> CompletedHumanTasks { get; set; } = new List<HumanTask>();
     public ICollection<WorkflowEventLog> AuditEvents { get; set; } = new List<WorkflowEventLog>();
+    public ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
 }

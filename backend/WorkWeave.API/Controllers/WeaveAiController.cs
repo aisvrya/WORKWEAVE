@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -7,7 +8,9 @@ using WorkWeave.API.Workflows.Ai;
 namespace WorkWeave.API.Controllers;
 
 [ApiController]
+[ApiVersion("1.0")]
 [Route("api/ai")]
+[Route("api/v{version:apiVersion}/ai")]
 [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
 public class WeaveAiController(IWeaveAiWorkflowGenerator generator) : ControllerBase
 {

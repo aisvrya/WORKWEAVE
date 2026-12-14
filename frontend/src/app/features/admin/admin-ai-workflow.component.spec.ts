@@ -215,4 +215,43 @@ describe('AdminAiWorkflowComponent', () => {
     expect(text).toContain('Rule-Based Generation · LocalHeuristic');
     expect(text).toContain('Fallback Active');
   });
+
+  it('shows loading state while generating and renders sanitized 503 and 429 error banners', () => {
+    const fixture = TestBed.createComponent(AdminAiWorkflowComponent);
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/auth/roles`).flush([]);
+    const component = fixture.componentInstance;
+
+    component.promptForm.controls.description.setValue('Procurement approval workflow with SLA.');
+    component.generateDraft();
+    fixture.detectChanges();
+
+    expect(component.generating()).toBe(true);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Generating Draft Preview...');
+
+    const req503 = httpMock.expectOne(`${environment.apiBaseUrl}/api/ai/workflows/generate`);
+    req503.flush(
+      { detail: 'AI service temporarily unavailable. Please retry shortly.' },
+      { status: 503, statusText: 'Service Unavailable' }
+    );
+    fixture.detectChanges();
+
+    expect(component.generating()).toBe(false);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'AI service temporarily unavailable. Please retry shortly.'
+    );
+
+    component.generateDraft();
+    const req429 = httpMock.expectOne(`${environment.apiBaseUrl}/api/ai/workflows/generate`);
+    req429.flush(
+      { detail: 'AI provider rate limit exceeded. Wait before retrying.' },
+      { status: 429, statusText: 'Too Many Requests' }
+    );
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'AI provider rate limit exceeded. Wait before retrying.'
+    );
+  });
 });

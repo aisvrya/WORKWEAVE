@@ -424,4 +424,101 @@ describe('EmployeeDashboardComponent', () => {
     httpMock.expectOne(`${environment.apiBaseUrl}/api/instances`).flush([]);
     expect(component.activeRevisionContext()).toBeNull();
   });
+
+  it('enforces FORMATRIX regex pattern validation and blocks invalid instance submission', () => {
+    const fixture = TestBed.createComponent(EmployeeDashboardComponent);
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/workflows`).flush([
+      {
+        id: 'wf-regex',
+        code: 'ASSET_TAG',
+        name: 'Asset Tag Request',
+        description: null,
+        category: 'IT',
+        isActive: true,
+        createdByUserId: 'admin-1',
+        createdAtUtc: '2026-12-01T00:00:00Z',
+        updatedAtUtc: null,
+        latestVersionNumber: 1,
+        publishedVersionNumber: 1,
+        publishedVersionId: 'ver-regex',
+        versionCount: 1
+      }
+    ]);
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/instances`).flush([]);
+
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/workflows/wf-regex`).flush({
+      id: 'wf-regex',
+      code: 'ASSET_TAG',
+      name: 'Asset Tag Request',
+      description: null,
+      category: 'IT',
+      isActive: true,
+      createdByUserId: 'admin-1',
+      createdAtUtc: '2026-12-01T00:00:00Z',
+      updatedAtUtc: null,
+      versions: [
+        {
+          id: 'ver-regex',
+          workflowDefinitionId: 'wf-regex',
+          versionNumber: 1,
+          status: 'Published',
+          changeNotes: null,
+          defaultSlaMinutes: 60,
+          createdByUserId: 'admin-1',
+          createdAtUtc: '2026-12-01T00:00:00Z',
+          publishedAtUtc: '2026-12-01T01:00:00Z',
+          archivedAtUtc: null,
+          steps: [
+            {
+              id: 's-1',
+              stepKey: 'start',
+              name: 'Start',
+              description: null,
+              stepType: 'Start',
+              sequenceOrder: 1,
+              assignedRoleId: null,
+              assignedRoleName: null,
+              slaMinutes: null,
+              requiresApproval: false,
+              allowRejection: false,
+              configurationJson: JSON.stringify({
+                formFields: [
+                  {
+                    key: 'assetCode',
+                    label: 'Asset Code',
+                    type: 'string',
+                    validation: {
+                      required: true,
+                      pattern: '^AST-[0-9]{4}$'
+                    }
+                  }
+                ]
+              }),
+              positionX: 0,
+              positionY: 0,
+              createdAtUtc: '2026-12-01T00:00:00Z'
+            }
+          ],
+          transitions: []
+        }
+      ]
+    });
+
+    const component = fixture.componentInstance;
+    component.dynamicFields.at(0).controls['value'].setValue('INVALID-CODE');
+    component.submitRequest();
+    fixture.detectChanges();
+
+    expect(component.submitForm.invalid).toBe(true);
+    httpMock.expectNone(`${environment.apiBaseUrl}/api/instances`);
+
+    component.dynamicFields.at(0).controls['value'].setValue('AST-1234');
+    component.submitRequest();
+    const postReq = httpMock.expectOne(`${environment.apiBaseUrl}/api/instances`);
+    expect(postReq.request.body.inputPayload).toEqual({ assetCode: 'AST-1234' });
+    postReq.flush({ id: 'inst-1', status: 'Completed' });
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/instances`).flush([]);
+  });
 });

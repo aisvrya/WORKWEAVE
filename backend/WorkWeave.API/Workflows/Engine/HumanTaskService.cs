@@ -29,7 +29,9 @@ public class HumanTaskService(
         var actorRoleId = await store.GetUserRoleIdAsync(actorUserId, cancellationToken);
         EngineServiceResult<HumanTaskDto>? result = null;
 
-        await store.ExecuteInTransactionAsync(async ct =>
+        try
+        {
+            await store.ExecuteInTransactionAsync(async ct =>
         {
             var task = await store.GetTrackedHumanTaskForActionAsync(taskId, ct);
             if (task is null)
@@ -79,9 +81,17 @@ public class HumanTaskService(
 
             await store.SaveChangesAsync(ct);
 
-            logger.LogInformation("Task {TaskId} claimed by user {ActorUserId}.", task.Id, actorUserId);
-            result = EngineServiceResult<HumanTaskDto>.Success(MapToDto(task));
-        }, cancellationToken);
+                logger.LogInformation("Task {TaskId} claimed by user {ActorUserId}.", task.Id, actorUserId);
+                result = EngineServiceResult<HumanTaskDto>.Success(MapToDto(task));
+            }, cancellationToken);
+        }
+        catch (Exception ex) when (ConcurrencyConflictClassifier.IsWorkflowConcurrencyConflict(ex))
+        {
+            logger.LogWarning(ex, "Concurrent modification detected while claiming task {TaskId}.", taskId);
+            return EngineServiceResult<HumanTaskDto>.Fail(
+                EngineFailureReason.Conflict,
+                "This task was modified concurrently. Refresh and retry.");
+        }
 
         return result!;
     }
@@ -113,7 +123,9 @@ public class HumanTaskService(
         var actorRoleId = await store.GetUserRoleIdAsync(actorUserId, cancellationToken);
         EngineServiceResult<TaskActionResponseDto>? result = null;
 
-        await store.ExecuteInTransactionAsync(async ct =>
+        try
+        {
+            await store.ExecuteInTransactionAsync(async ct =>
         {
             var task = await store.GetTrackedHumanTaskForActionAsync(taskId, ct);
             if (task is null)
@@ -240,12 +252,20 @@ public class HumanTaskService(
                 task.Id, isApproval ? "approved" : "rejected", actorUserId,
                 task.WorkflowInstanceId, task.WorkflowInstance.Status);
 
-            result = EngineServiceResult<TaskActionResponseDto>.Success(
-                new TaskActionResponseDto(
-                    MapToDto(task),
-                    task.WorkflowInstance.Status,
-                    nextStepKey));
-        }, cancellationToken);
+                result = EngineServiceResult<TaskActionResponseDto>.Success(
+                    new TaskActionResponseDto(
+                        MapToDto(task),
+                        task.WorkflowInstance.Status,
+                        nextStepKey));
+            }, cancellationToken);
+        }
+        catch (Exception ex) when (ConcurrencyConflictClassifier.IsWorkflowConcurrencyConflict(ex))
+        {
+            logger.LogWarning(ex, "Concurrent modification detected while finalizing task {TaskId}.", taskId);
+            return EngineServiceResult<TaskActionResponseDto>.Fail(
+                EngineFailureReason.Conflict,
+                "This task or workflow instance was modified concurrently. Refresh and inspect the current task status.");
+        }
 
         return result!;
     }

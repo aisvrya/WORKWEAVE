@@ -100,7 +100,7 @@ public class ProcessIntelligenceService(
 
         var workflow = access.Data!;
         var summary = BuildSummaryDto(stats, stepRows);
-        var rankedSteps = RankBottlenecks(stepRows);
+        var rankedSteps = RankBottlenecks(stepRows, workflow.Code);
         var frequentPaths = BuildFrequentPaths(sequenceRows, _maxExecutionPathsReturned);
 
         return EngineServiceResult<WorkflowDetailAnalyticsDto>.Success(new WorkflowDetailAnalyticsDto(
@@ -140,7 +140,7 @@ public class ProcessIntelligenceService(
             workflow.Id,
             workflow.Code,
             workflow.Name,
-            RankBottlenecks(stepRows)));
+            RankBottlenecks(stepRows, workflow.Code)));
     }
 
     public async Task<EngineServiceResult<ProcessGraphDto>> GetWorkflowProcessGraphAsync(
@@ -361,7 +361,9 @@ public class ProcessIntelligenceService(
             reworkCount);
     }
 
-    private static List<StepBottleneckDto> RankBottlenecks(IReadOnlyList<StepAggregateRow> stepRows)
+    private static List<StepBottleneckDto> RankBottlenecks(
+        IReadOnlyList<StepAggregateRow> stepRows,
+        string? defaultWorkflowCode = null)
     {
         var ordered = stepRows
             .OrderByDescending(s => s.AverageDurationMs.HasValue)
@@ -378,7 +380,7 @@ public class ProcessIntelligenceService(
             ranked.Add(new StepBottleneckDto(
                 Rank: i + 1,
                 row.WorkflowDefinitionId,
-                row.WorkflowCode,
+                row.WorkflowCode ?? defaultWorkflowCode,
                 row.StepKey,
                 row.StepName,
                 row.StepType,

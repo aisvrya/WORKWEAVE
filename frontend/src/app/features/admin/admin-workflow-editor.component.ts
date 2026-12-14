@@ -16,6 +16,7 @@ import {
 import { parseApiError } from '../../core/services/api-error.util';
 import { UsersApiService } from '../../core/services/users-api.service';
 import { WorkflowsApiService } from '../../core/services/workflows-api.service';
+import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import { ErrorBannerComponent } from '../../shared/components/error-banner/error-banner.component';
 import { LoadingStateComponent } from '../../shared/components/loading-state/loading-state.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
@@ -29,7 +30,8 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
     RouterLink,
     StatusBadgeComponent,
     LoadingStateComponent,
-    ErrorBannerComponent
+    ErrorBannerComponent,
+    ConfirmDialogComponent
   ],
   templateUrl: './admin-workflow-editor.component.html',
   styleUrl: './admin-workflow-editor.component.css'
@@ -62,6 +64,7 @@ export class AdminWorkflowEditorComponent implements OnInit {
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly publishing = signal(false);
+  readonly confirmPublishOpen = signal(false);
   readonly isCreateMode = signal(true);
   readonly workflow = signal<WorkflowDefinitionDetail | null>(null);
   readonly selectedVersionId = signal<string | null>(null);
@@ -293,15 +296,45 @@ export class AdminWorkflowEditorComponent implements OnInit {
       });
   }
 
-  publishSelectedDraft(): void {
+  requestPublishSelectedDraft(): void {
     const wf = this.workflow();
     const version = this.selectedVersion();
-    if (!wf || !version || version.status !== 'Draft') {
+    if (!wf || !version || version.status !== 'Draft' || this.publishing()) {
       return;
     }
 
     if (this.versionForm.invalid) {
       this.versionForm.markAllAsTouched();
+      return;
+    }
+
+    this.confirmPublishOpen.set(true);
+  }
+
+  cancelPublishDraft(): void {
+    if (this.publishing()) {
+      return;
+    }
+    this.confirmPublishOpen.set(false);
+  }
+
+  confirmPublishSelectedDraft(): void {
+    if (this.publishing()) {
+      return;
+    }
+    this.publishSelectedDraft();
+  }
+
+  publishSelectedDraft(): void {
+    const wf = this.workflow();
+    const version = this.selectedVersion();
+    if (!wf || !version || version.status !== 'Draft' || this.publishing()) {
+      return;
+    }
+
+    if (this.versionForm.invalid) {
+      this.versionForm.markAllAsTouched();
+      this.confirmPublishOpen.set(false);
       return;
     }
 
@@ -315,7 +348,10 @@ export class AdminWorkflowEditorComponent implements OnInit {
     saveFirst$
       .pipe(
         switchMap(() => this.workflowsApi.publishVersion(wf.id, version.id)),
-        finalize(() => this.publishing.set(false))
+        finalize(() => {
+          this.publishing.set(false);
+          this.confirmPublishOpen.set(false);
+        })
       )
       .subscribe({
         next: (published) => {

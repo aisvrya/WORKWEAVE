@@ -1,11 +1,12 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { Observable, tap } from 'rxjs';
+import { catchError, finalize, map, Observable, of, shareReplay, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { LoginRequest, LoginResponse, UserInfo, UserRole } from '../models/auth.models';
 
 const TOKEN_STORAGE_KEY = 'workweave_access_token';
+const REFRESH_TOKEN_STORAGE_KEY = 'workweave_refresh_token';
 const EXPIRES_STORAGE_KEY = 'workweave_token_expires_utc';
 const USER_STORAGE_KEY = 'workweave_user';
 
@@ -17,6 +18,7 @@ export class AuthService {
 
   private readonly userSignal = signal<UserInfo | null>(this.loadInitialUser());
   private readonly tokenSignal = signal<string | null>(this.loadInitialToken());
+  private refreshInFlight$: Observable<string | null> | null = null;
 
   readonly currentUser = this.userSignal.asReadonly();
   readonly accessToken = this.tokenSignal.asReadonly();
@@ -46,15 +48,63 @@ export class AuthService {
   }
 
   logout(redirectToLogin = true): void {
+    const refreshToken = this.safeGetStorage(REFRESH_TOKEN_STORAGE_KEY);
+    const accessToken = this.tokenSignal();
+
+    if (refreshToken && accessToken && !this.isTokenExpired(accessToken)) {
+      this.http
+        .post<void>(
+          `${this.baseUrl}/api/auth/logout`,
+          { refreshToken },
+          { headers: { Authorization: `Bearer ${accessToken}` } }
+        )
+        .pipe(catchError(() => of(void 0)))
+        .subscribe();
+    }
+
+    this.refreshInFlight$ = null;
     this.tokenSignal.set(null);
     this.userSignal.set(null);
     this.safeRemoveStorage(TOKEN_STORAGE_KEY);
+    this.safeRemoveStorage(REFRESH_TOKEN_STORAGE_KEY);
     this.safeRemoveStorage(EXPIRES_STORAGE_KEY);
     this.safeRemoveStorage(USER_STORAGE_KEY);
 
     if (redirectToLogin) {
       void this.router.navigate(['/login']);
     }
+  }
+
+  hasRefreshToken(): boolean {
+    return Boolean(this.safeGetStorage(REFRESH_TOKEN_STORAGE_KEY));
+  }
+
+  refreshAccessToken(): Observable<string | null> {
+    if (this.refreshInFlight$) {
+      return this.refreshInFlight$;
+    }
+
+    const refreshToken = this.safeGetStorage(REFRESH_TOKEN_STORAGE_KEY);
+    if (!refreshToken) {
+      return of(null);
+    }
+
+    this.refreshInFlight$ = this.http
+      .post<LoginResponse>(`${this.baseUrl}/api/auth/refresh`, { refreshToken })
+      .pipe(
+        tap((response) => this.persistSession(response)),
+        map((response) => response.accessToken),
+        catchError(() => {
+          this.clearLocalSession();
+          return of(null);
+        }),
+        finalize(() => {
+          this.refreshInFlight$ = null;
+        }),
+        shareReplay(1)
+      );
+
+    return this.refreshInFlight$;
   }
 
   getDefaultRouteForRole(role: UserRole | null | undefined): string {
@@ -85,16 +135,30 @@ export class AuthService {
     this.tokenSignal.set(response.accessToken);
     this.userSignal.set(response.user);
     this.safeSetStorage(TOKEN_STORAGE_KEY, response.accessToken);
+    if (response.refreshToken) {
+      this.safeSetStorage(REFRESH_TOKEN_STORAGE_KEY, response.refreshToken);
+    }
     this.safeSetStorage(EXPIRES_STORAGE_KEY, response.expiresAtUtc);
     this.safeSetStorage(USER_STORAGE_KEY, JSON.stringify(response.user));
+  }
+
+  private clearLocalSession(): void {
+    this.tokenSignal.set(null);
+    this.userSignal.set(null);
+    this.clearStoredSessionKeys();
+  }
+
+  private clearStoredSessionKeys(): void {
+    this.safeRemoveStorage(TOKEN_STORAGE_KEY);
+    this.safeRemoveStorage(REFRESH_TOKEN_STORAGE_KEY);
+    this.safeRemoveStorage(EXPIRES_STORAGE_KEY);
+    this.safeRemoveStorage(USER_STORAGE_KEY);
   }
 
   private loadInitialToken(): string | null {
     const token = this.safeGetStorage(TOKEN_STORAGE_KEY);
     if (!token || this.isTokenExpired(token)) {
-      this.safeRemoveStorage(TOKEN_STORAGE_KEY);
-      this.safeRemoveStorage(EXPIRES_STORAGE_KEY);
-      this.safeRemoveStorage(USER_STORAGE_KEY);
+      this.clearStoredSessionKeys();
       return null;
     }
     return token;

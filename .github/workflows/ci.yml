@@ -39,6 +39,7 @@ jobs:
           --configuration Release
           --no-build
           --verbosity normal
+          --settings ./coverlet.runsettings
           --collect:"XPlat Code Coverage"
           --results-directory ./TestResults
 

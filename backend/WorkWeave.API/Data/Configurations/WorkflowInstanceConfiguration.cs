@@ -39,6 +39,9 @@ public class WorkflowInstanceConfiguration : IEntityTypeConfiguration<WorkflowIn
         builder.Property(i => i.LastUpdatedAtUtc)
             .IsRequired();
 
+        builder.Property(i => i.RowVersion)
+            .IsRowVersion();
+
         builder.HasOne(i => i.WorkflowDefinition)
             .WithMany(d => d.Instances)
             .HasForeignKey(i => i.WorkflowDefinitionId)

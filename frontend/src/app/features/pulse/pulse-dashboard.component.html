@@ -83,7 +83,7 @@
     <app-stat-card
       label="Completion Rate"
       [value]="(summary.completionRatePercent | number: '1.0-1') + '%'"
-      [hint]="'Avg time: ' + formatDuration(summary.averageCompletionTimeMs)"
+      [hint]="'Avg time: ' + (summary.averageCompletionTimeMs | duration)"
       tone="success"
     />
     <app-stat-card
@@ -193,8 +193,8 @@
   </div>
 
   <section class="ww-card pulse-deepdive-card">
-    <div class="ww-card-header">
-      <div>
+    <div class="ww-card-header pulse-deepdive-header">
+      <div class="pulse-deepdive-copy">
         <h2 class="ww-card-title">Workflow Deep-Dive & Directly-Follows Process Graph</h2>
         <p class="ww-card-subtitle">
           Step-level latency bottlenecks, rework attempts (AttemptNumber &gt; 1), frequent paths, and transition frequencies
@@ -206,11 +206,11 @@
         <select
           id="deepdive-select"
           class="ww-select"
-          [value]="selectedWorkflowId()"
-          (change)="onDeepDiveWorkflowChange($any($event.target).value)"
+          [formControl]="deepDiveWorkflowControl"
+          (change)="onDeepDiveWorkflowChange(deepDiveWorkflowControl.value)"
         >
           @for (wf of workflows(); track wf.id) {
-            <option [value]="wf.id">{{ wf.name }} ({{ wf.code }})</option>
+            <option [value]="wf.id" [selected]="wf.id === selectedWorkflowId()">{{ wf.name }} ({{ wf.code }})</option>
           }
         </select>
       </div>
@@ -238,16 +238,38 @@
           <div class="pulse-subsection">
             <div class="pulse-subsection-head">
               <h3>Directly-Follows Graph — {{ graph.workflowName }}</h3>
-              <span class="pulse-meta-pill">{{ graph.totalInstancesAnalyzed }} instances analyzed · {{ graph.edges.length }} transitions</span>
+              <div class="pulse-graph-tools">
+                <span class="pulse-meta-pill">{{ graph.totalInstancesAnalyzed }} instances analyzed · {{ graph.edges.length }} transitions</span>
+                <div class="pulse-zoom-group" role="group" aria-label="Process graph view mode">
+                  <button
+                    type="button"
+                    class="ww-btn ww-btn-secondary ww-btn-sm"
+                    [class.active-zoom]="graphViewMode() === 'fit'"
+                    (click)="setGraphViewMode('fit')"
+                  >
+                    Fit
+                  </button>
+                  <button
+                    type="button"
+                    class="ww-btn ww-btn-secondary ww-btn-sm"
+                    [class.active-zoom]="graphViewMode() === 'actual'"
+                    (click)="setGraphViewMode('actual')"
+                  >
+                    100%
+                  </button>
+                </div>
+              </div>
             </div>
 
             @if (graphLayout(); as layout) {
               <div class="pulse-graph-scroll">
                 <svg
                   class="pulse-graph-svg"
+                  role="img"
+                  [attr.aria-label]="'Directly-Follows Graph for ' + graph.workflowName"
                   [attr.viewBox]="'0 0 ' + layout.width + ' ' + layout.height"
-                  [attr.width]="layout.width"
-                  [attr.height]="layout.height"
+                  [style.width]="graphViewMode() === 'actual' ? layout.width + 'px' : '100%'"
+                  [style.maxWidth]="graphViewMode() === 'fit' ? layout.width + 'px' : 'none'"
                 >
                   <defs>
                     <marker
@@ -308,7 +330,7 @@
                         {{ node.stepType }} · {{ node.executionCount }} runs
                       </text>
                       <text x="12" y="55" class="pulse-node-sub">
-                        Avg: {{ formatDuration(node.averageDurationMs) }}
+                        Avg: {{ node.averageDurationMs | duration }}
                         @if (node.slaBreachCount > 0) {
                           · {{ node.slaBreachCount }} SLA
                         }
@@ -369,9 +391,9 @@
                         </td>
                         <td>{{ step.executionCount }}</td>
                         <td class="ww-mono">
-                          <div>{{ formatDuration(step.averageDurationMs) }}</div>
+                          <div>{{ step.averageDurationMs | duration }}</div>
                           <div class="pulse-cell-sub">
-                            {{ formatDuration(step.minDurationMs) }} / {{ formatDuration(step.maxDurationMs) }}
+                            {{ step.minDurationMs | duration }} / {{ step.maxDurationMs | duration }}
                           </div>
                         </td>
                         <td>

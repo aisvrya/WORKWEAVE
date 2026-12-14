@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WorkWeave.API.Domain.Constants;
@@ -8,7 +9,9 @@ using WorkWeave.API.Workflows.Engine;
 namespace WorkWeave.API.Controllers;
 
 [ApiController]
+[ApiVersion("1.0")]
 [Route("api/analytics")]
+[Route("api/v{version:apiVersion}/analytics")]
 [Authorize(Policy = AuthorizationPolicies.AuthenticatedUser)]
 public class AnalyticsController(IProcessIntelligenceService analyticsService) : ControllerBase
 {
