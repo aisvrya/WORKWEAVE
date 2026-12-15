@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -114,9 +115,21 @@ builder.Services.AddScoped<IEmailSender, MailKitSmtpEmailSender>();
 builder.Services.AddScoped<IWorkflowNotificationService, WorkflowNotificationService>();
 builder.Services.AddScoped<INotificationOutboxDispatcher, NotificationOutboxDispatcher>();
 builder.Services.AddSingleton<AttachmentValidator>();
-builder.Services.AddSingleton<IFileStorageService, LocalFileStorageService>();
+builder.Services.AddSingleton<LocalFileStorageService>();
+builder.Services.AddSingleton<SupabaseFileStorageService>();
+builder.Services.AddSingleton<IFileStorageService>(sp =>
+{
+    var opts = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<AttachmentOptions>>().Value;
+    return string.Equals(opts.Provider, "Supabase", StringComparison.OrdinalIgnoreCase)
+        ? sp.GetRequiredService<SupabaseFileStorageService>()
+        : sp.GetRequiredService<LocalFileStorageService>();
+});
 builder.Services.AddScoped<IAttachmentService, AttachmentService>();
 builder.Services.AddHttpClient();
+builder.Services.AddHttpClient(SupabaseFileStorageService.HttpClientName, client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(30);
+});
 builder.Services.AddScoped<IAiWorkflowProvider, GeminiAiWorkflowProvider>();
 builder.Services.AddScoped<IAiWorkflowProvider, OllamaAiWorkflowProvider>();
 builder.Services.AddScoped<IAiWorkflowProvider, LocalHeuristicAiWorkflowProvider>();
@@ -195,9 +208,20 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database");
 
-var allowedOrigins = builder.Configuration
+var allowedOrigins = (builder.Configuration
     .GetSection("Cors:AllowedOrigins")
-    .Get<string[]>() ?? ["http://localhost:4200"];
+    .Get<string[]>() ?? ["http://localhost:4200"])
+    .Where(origin => !string.IsNullOrWhiteSpace(origin))
+    .Select(origin => origin.Trim().TrimEnd('/'))
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray();
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 
 builder.Services.AddCors(options =>
 {
@@ -225,6 +249,7 @@ if (!hasValidSigningKey)
 }
 
 app.UseExceptionHandler();
+app.UseForwardedHeaders();
 app.UseSerilogRequestLogging(options =>
 {
     options.MessageTemplate = "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms";
@@ -247,11 +272,12 @@ if (isOpenApiEnabled)
     });
 }
 
-if (app.Environment.IsDevelopment())
+if (allowedOrigins.Length > 0)
 {
     app.UseCors(AngularDevCorsPolicy);
 }
-else
+
+if (!app.Environment.IsDevelopment())
 {
     app.UseHttpsRedirection();
 }
@@ -261,9 +287,15 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-app.MapControllerRoute(
-    name: "mvc",
-    pattern: "mvc/{controller=Diagnostics}/{action=Index}/{id?}");
+var isDiagnosticsEnabled = app.Environment.IsDevelopment()
+    || builder.Configuration.GetValue("Diagnostics:Enabled", true);
+
+if (isDiagnosticsEnabled)
+{
+    app.MapControllerRoute(
+        name: "mvc",
+        pattern: "mvc/{controller=Diagnostics}/{action=Index}/{id?}");
+}
 
 app.MapHealthChecks("/health", new HealthCheckOptions
 {

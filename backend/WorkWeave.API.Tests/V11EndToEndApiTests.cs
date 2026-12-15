@@ -225,6 +225,52 @@ public class V11EndToEndApiTests : IAsyncLifetime
         });
     }
 
+    [Fact]
+    public async Task CloudProductionFlags_DisableDiagnosticsOpenApiAndEnableConfiguredCors()
+    {
+        var dbOptions = new DbContextOptionsBuilder<WorkWeaveDbContext>()
+            .UseSqlite(_connection)
+            .Options;
+
+        using var prodFactory = new WebApplicationFactory<AuthController>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Production");
+            builder.UseSetting("ConnectionStrings:DefaultConnection", "DataSource=:memory:");
+            builder.UseSetting("Jwt:Issuer", "WorkWeave.Cloud.API");
+            builder.UseSetting("Jwt:Audience", "WorkWeave.Cloud.Client");
+            builder.UseSetting("Jwt:SigningKey", "CloudTestSigningKeyAtLeast32Characters!!");
+            builder.UseSetting("OpenApi:Enabled", "false");
+            builder.UseSetting("Diagnostics:Enabled", "false");
+            builder.UseSetting("SlaMonitor:Enabled", "false");
+            builder.UseSetting("Notifications:Enabled", "false");
+            builder.UseSetting("Cors:AllowedOrigins:0", "https://workweave-ui.onrender.com");
+            builder.UseSetting("Attachments:Provider", "Supabase");
+            builder.UseSetting("Attachments:SupabaseUrl", "https://demo.supabase.co");
+            builder.UseSetting("Attachments:SupabaseServiceKey", "dummy-key");
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<DbContextOptions<WorkWeaveDbContext>>();
+                services.RemoveAll<WorkWeaveDbContext>();
+                services.AddSingleton(dbOptions);
+                services.AddScoped<WorkWeaveDbContext>(_ => new TestSqliteWorkWeaveDbContext(dbOptions));
+            });
+        });
+
+        using var scope = prodFactory.Services.CreateScope();
+        Assert.IsType<SupabaseFileStorageService>(scope.ServiceProvider.GetRequiredService<IFileStorageService>());
+
+        using var client = prodFactory.CreateClient();
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/mvc/Diagnostics")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/swagger/index.html")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/openapi/v1.json")).StatusCode);
+
+        using var corsReq = new HttpRequestMessage(HttpMethod.Get, "/api/auth/roles");
+        corsReq.Headers.TryAddWithoutValidation("Origin", "https://workweave-ui.onrender.com");
+        var corsResp = await client.SendAsync(corsReq);
+        Assert.True(corsResp.Headers.TryGetValues("Access-Control-Allow-Origin", out var origins));
+        Assert.Contains("https://workweave-ui.onrender.com", origins);
+    }
+
     private sealed class V11ApiFactory(
         SqliteConnection connection,
         DbContextOptions<WorkWeaveDbContext> dbOptions,

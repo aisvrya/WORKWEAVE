@@ -26,4 +26,4 @@ ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
 
 USER $APP_UID
-ENTRYPOINT ["dotnet", "WorkWeave.API.dll"]
+ENTRYPOINT ["sh", "-c", "ASPNETCORE_URLS=\"http://0.0.0.0:${PORT:-8080}\" exec dotnet WorkWeave.API.dll"]
