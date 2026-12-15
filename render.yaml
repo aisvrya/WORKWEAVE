@@ -1,0 +1,71 @@
+services:
+  - type: web
+    name: workweave-api
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./backend/WorkWeave.API/Dockerfile
+    dockerContext: ./backend/WorkWeave.API
+    healthCheckPath: /health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: OpenApi__Enabled
+        value: "false"
+      - key: Diagnostics__Enabled
+        value: "false"
+      - key: Notifications__Enabled
+        value: "false"
+      - key: Attachments__Provider
+        value: Supabase
+      - key: Attachments__SupabaseBucket
+        value: workweave-attachments
+      - key: Attachments__MaxFileSizeBytes
+        value: "10485760"
+      - key: Attachments__MaxFilesPerRequest
+        value: "5"
+      - key: WeaveAi__Provider
+        value: Gemini
+      - key: WeaveAi__Model
+        value: gemini-3.5-flash-lite
+      - key: WeaveAi__AllowLocalFallback
+        value: "true"
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: Jwt__Issuer
+        value: WorkWeave.Cloud.API
+      - key: Jwt__Audience
+        value: WorkWeave.Cloud.Client
+      - key: Jwt__SigningKey
+        sync: false
+      - key: Jwt__AccessTokenExpirationMinutes
+        value: "60"
+      - key: Cors__AllowedOrigins__0
+        sync: false
+      - key: SeedAdmin__Email
+        sync: false
+      - key: SeedAdmin__Password
+        sync: false
+      - key: SeedAdmin__FullName
+        value: Cloud Platform Admin
+      - key: SeedAdmin__Department
+        value: Operations
+      - key: Attachments__SupabaseUrl
+        sync: false
+      - key: Attachments__SupabaseServiceKey
+        sync: false
+      - key: WeaveAi__ApiKey
+        sync: false
+
+  - type: web
+    name: workweave-ui
+    runtime: static
+    buildCommand: cd frontend && npm ci && node scripts/write-env-config.mjs && npm run build
+    staticPublishPath: frontend/dist/workweave-ui/browser
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: WORKWEAVE_API_BASE_URL
+        sync: false

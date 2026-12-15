@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Net;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -572,5 +573,79 @@ public class NotificationsAndAttachmentsTests
         var outbox = await svc.GetOutboxAsync();
         Assert.Contains(outbox, m => m.NotificationType == NotificationType.WorkflowCompleted && m.WorkflowInstanceId == inst.Id);
         Assert.Contains(outbox, m => m.NotificationType == NotificationType.SlaBreachedTimeout && m.HumanTaskId == breachedTask.Id);
+    }
+
+    [Fact]
+    public async Task SupabaseFileStorageService_UploadsDownloadsDeletesAndProtectsSecrets()
+    {
+        var requests = new List<(HttpMethod Method, string Path, string? ApiKey, string? Auth)>();
+        var nextStatus = HttpStatusCode.OK;
+        var downloadBytes = "%PDF-1.4\nhello"u8.ToArray();
+
+        var handler = new StubHttpHandler(req =>
+        {
+            var apiKey = req.Headers.TryGetValues("apikey", out var ak) ? ak.FirstOrDefault() : null;
+            var auth = req.Headers.Authorization?.ToString();
+            requests.Add((req.Method, req.RequestUri!.PathAndQuery, apiKey, auth));
+
+            if (nextStatus != HttpStatusCode.OK)
+            {
+                return new HttpResponseMessage(nextStatus);
+            }
+
+            if (req.Method == HttpMethod.Get)
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(downloadBytes) };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+
+        var clientFactory = new Mock<IHttpClientFactory>();
+        clientFactory.Setup(f => f.CreateClient(SupabaseFileStorageService.HttpClientName))
+            .Returns(() => new HttpClient(handler, disposeHandler: false));
+
+        const string secretKey = "supabase-secret-key-must-never-appear-in-exceptions";
+        var opts = Options.Create(new AttachmentOptions
+        {
+            Provider = "Supabase",
+            SupabaseUrl = "https://demo-proj.supabase.co",
+            SupabaseBucket = "workweave-attachments",
+            SupabaseServiceKey = secretKey
+        });
+
+        var storage = new SupabaseFileStorageService(clientFactory.Object, opts);
+
+        await using var uploadStream = CreatePdfStream();
+        var key = await storage.SaveAsync(uploadStream);
+        Assert.EndsWith(".bin", key);
+        Assert.Contains("/storage/v1/object/workweave-attachments/", requests[0].Path);
+        Assert.Equal(secretKey, requests[0].ApiKey);
+        Assert.Equal($"Bearer {secretKey}", requests[0].Auth);
+
+        await using var readStream = await storage.OpenReadAsync(key);
+        Assert.NotNull(readStream);
+        using var copy = new MemoryStream();
+        await readStream!.CopyToAsync(copy);
+        Assert.Equal(downloadBytes, copy.ToArray());
+
+        Assert.True(await storage.DeleteIfExistsAsync(key));
+
+        nextStatus = HttpStatusCode.NotFound;
+        Assert.Null(await storage.OpenReadAsync(key));
+        Assert.False(await storage.DeleteIfExistsAsync(key));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => storage.OpenReadAsync("../escape.bin"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => storage.DeleteIfExistsAsync("bad/key?foo=1"));
+
+        nextStatus = HttpStatusCode.InternalServerError;
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => storage.SaveAsync(CreatePdfStream()));
+        Assert.DoesNotContain(secretKey, ex.Message);
+    }
+
+    private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(responder(request));
     }
 }
